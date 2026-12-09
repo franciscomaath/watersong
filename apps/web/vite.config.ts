@@ -6,6 +6,9 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
+    // Permite servir o dev server via `tailscale serve` (uma única origem HTTPS)
+    host: true,
+    allowedHosts: ['.ts.net'],
     proxy: {
       '/api': 'http://localhost:8080',
     },

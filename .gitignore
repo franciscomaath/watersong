@@ -4,6 +4,9 @@ biblioteca/
 # Segredos locais
 .env
 
+# Artefatos do Playwright
+.playwright-mcp/
+
 # IDE / SO
 .idea/
 .vscode/
