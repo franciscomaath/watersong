@@ -1,3 +1,8 @@
+watersong:
+  library:
+    # Padrão de dev: a pasta biblioteca/ na raiz do repositório (o diretório de trabalho é apps/api)
+    root: ${WATERSONG_LIBRARY_ROOT:../../biblioteca}
+
 logging:
   level:
     com.watersong: DEBUG

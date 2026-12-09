@@ -3,11 +3,15 @@ package com.watersong.library;
 import java.nio.file.Path;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-/** Configuração do módulo: pasta raiz da biblioteca (caminhos no banco são relativos a ela). */
+/**
+ * Configuração do módulo: pasta raiz da biblioteca (caminhos no banco são relativos a ela).
+ * {@code root} é String de propósito: o conversor de Path do Spring trata valores como
+ * {@code ../..} como recurso de classpath e os rejeita.
+ */
 @ConfigurationProperties("watersong.library")
-public record LibraryProperties(Path root) {
+public record LibraryProperties(String root) {
 
     public Path absoluteRoot() {
-        return root.toAbsolutePath().normalize();
+        return Path.of(root).toAbsolutePath().normalize();
     }
 }
