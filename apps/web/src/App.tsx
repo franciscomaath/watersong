@@ -31,7 +31,14 @@ export default function App() {
 
   useEffect(() => {
     fetch('/api/dev/tracks')
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((r) => {
+        if (r.status === 404) {
+          return Promise.reject(
+            new Error('HTTP 404 — a API precisa estar rodando com o perfil "dev" (SPRING_PROFILES_ACTIVE=dev)'),
+          )
+        }
+        return r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))
+      })
       .then((data: Track[]) => setTracks(data))
       .catch((e: Error) => setError(`Não foi possível listar as faixas: ${e.message}`))
   }, [])
