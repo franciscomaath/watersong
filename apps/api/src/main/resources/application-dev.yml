@@ -1,0 +1,4 @@
+logging:
+  level:
+    com.watersong: DEBUG
+    org.flywaydb: INFO

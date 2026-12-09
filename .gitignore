@@ -1,0 +1,20 @@
+# Biblioteca de músicas de teste (grande, pessoal)
+biblioteca/
+
+# Segredos locais
+.env
+
+# IDE / SO
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# API
+apps/api/target/
+apps/api/.mvn/wrapper/maven-wrapper.jar
+
+# Web
+apps/web/node_modules/
+apps/web/dist/

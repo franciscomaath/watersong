@@ -1,0 +1,20 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-water: #34d1bf;
+  --color-ink: #000000;
+  --color-panel: #121418;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-ink);
+  color: #f3f5f7;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}

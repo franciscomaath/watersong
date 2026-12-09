@@ -1,0 +1,18 @@
+﻿spring:
+  application:
+    name: watersong
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5433/watersong}
+    username: ${DATABASE_USER:watersong}
+    password: ${DATABASE_PASSWORD:watersong}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate # o Flyway é o dono do schema
+  flyway:
+    enabled: true
+
+watersong:
+  library:
+    # Caminhos gravados no banco são sempre relativos a esta pasta
+    root: ${WATERSONG_LIBRARY_ROOT:./biblioteca}
