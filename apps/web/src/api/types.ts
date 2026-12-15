@@ -72,3 +72,15 @@ export type ProblemDetail = {
   instance?: string
   errors?: Record<string, string>
 }
+
+export type AlbumDetailDto = AlbumSummaryDto & { tracks: TrackDto[] }
+export type ArtistDetailDto = ArtistSummaryDto & { albums: AlbumSummaryDto[]; tracks: TrackDto[] }
+export type SearchResultDto = {
+  artists: ArtistSummaryDto[]
+  albums: AlbumSummaryDto[]
+  tracks: TrackDto[]
+}
+export type FavoriteDto = { addedAt: string; track: TrackDto }
+export type PlaylistDetailDto = PlaylistSummaryDto & {
+  tracks: { position: number; track: TrackDto }[]
+}

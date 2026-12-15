@@ -29,6 +29,7 @@ type PlayerState = {
   cycleRepeat: () => void
   setVolume: (v: number) => void
   stop: () => void
+  jumpTo: (orderPos: number) => void
 }
 
 function identity(n: number): number[] {
@@ -134,6 +135,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
       audio.volume = v
       set({ volume: v })
     },
+
+    jumpTo: (orderPos) => load(orderPos),
 
     stop: () => {
       audio.pause()

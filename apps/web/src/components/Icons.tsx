@@ -40,3 +40,13 @@ export function Logo({ size = 32 }: { size?: number }) {
     </svg>
   )
 }
+export const HeartIcon = ({ filled, ...p }: P & { filled?: boolean }) => (
+  <Svg {...p} fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={2}>
+    <path d="M12 20.5s-8-4.9-8-10.7A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8 2.8c0 5.8-8 10.7-8 10.7Z" />
+  </Svg>
+)
+export const PlusIcon = (p: P) => <Svg {...p}><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5Z" /></Svg>
+export const QueueIcon = (p: P) => <Svg {...p}><path d="M3 6h14v2H3V6Zm0 5h14v2H3v-2Zm0 5h8v2H3v-2Zm13 0v-4h2v4h3v2h-3v1h-2v-1h-3v-2h3Z" /></Svg>
+export const BackIcon = (p: P) => <Svg {...p}><path d="m15.4 5.4-6.6 6.6 6.6 6.6-1.4 1.4L6 12l8-8 1.4 1.4Z" /></Svg>
+export const TrashIcon = (p: P) => <Svg {...p}><path d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-3 6h12l-1 12H7L6 9Z" /></Svg>
+export const EditIcon = (p: P) => <Svg {...p}><path d="m4 17.25 11-11L17.75 9l-11 11H4v-2.75ZM18.7 8.05l-2.75-2.75 1.3-1.3a1 1 0 0 1 1.4 0l1.35 1.35a1 1 0 0 1 0 1.4l-1.3 1.3Z" /></Svg>

@@ -42,7 +42,6 @@ function takeSession(): PlayRequest | null {
   pauseTick()
   const s = session
   session = null
-  if (s.playedMs < 1000) return null // cliques acidentais não entram no histórico
   return {
     trackId: s.trackId,
     source: s.source,
