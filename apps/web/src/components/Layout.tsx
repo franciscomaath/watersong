@@ -43,6 +43,7 @@ export function Layout() {
   const go = useGo()
   const tab = Math.max(0, NAV.findIndex((n) => (n.to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(n.to))))
   const mainRef = useRef<HTMLElement>(null)
+  const behindNp = loc.pathname === '/now-playing'
   const onSub = !NAV.some((n) => n.to === loc.pathname)
 
   useEffect(() => {
@@ -58,7 +59,7 @@ export function Layout() {
 
   return (
     <div className="flex h-full flex-col gap-2 p-0 desk:grid desk:grid-cols-[272px_1fr] desk:grid-rows-[1fr_84px] desk:p-2">
-      <aside className="hidden min-h-0 flex-col gap-2 desk:flex">
+      <aside inert={behindNp} className="hidden min-h-0 flex-col gap-2 desk:flex">
         <div className="rounded-[14px] bg-panel p-3">
           <div className="flex items-center gap-2.5 px-2 py-2.5">
             <Logo />
@@ -98,7 +99,7 @@ export function Layout() {
         </div>
       </aside>
 
-      <main ref={mainRef} className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden desk:rounded-[14px] desk:bg-panel">
+      <main ref={mainRef} inert={behindNp} className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden desk:rounded-[14px] desk:bg-panel">
         <div className="sticky top-0 z-20 flex items-center justify-between gap-2 px-3 py-2 backdrop-blur-md [background:color-mix(in_srgb,var(--s1)_70%,transparent)] desk:px-5">
           {onSub ? (
             <button type="button" aria-label="Voltar" className="ib bg-raised/80" onClick={() => go(-1)}><Icon name="chev" className="rotate-90" /></button>
@@ -107,17 +108,17 @@ export function Layout() {
           )}
           <span className="hidden desk:block" />
           <div className="flex items-center gap-1 desk:hidden"><ThemeButton /><LogoutButton /></div>
-          <TLink to="/library" aria-label="Sua conta" className="hidden h-9 w-9 items-center justify-center rounded-full bg-water font-extrabold text-on-water desk:flex">
+          <TLink to="/library" aria-label="Sua conta" className="hidden h-11 w-11 items-center justify-center rounded-full bg-water font-extrabold text-on-water desk:flex">
             {me?.displayName?.[0]?.toUpperCase() ?? '?'}
           </TLink>
         </div>
         <div id="view"><Outlet /></div>
       </main>
 
-      <PlayerBar />
-      <div className="desk:hidden">
+      <PlayerBar inert={behindNp} />
+      <div inert={behindNp} className="desk:hidden">
         <MiniPlayer />
-        <nav aria-label="Principal" className="relative flex bg-panel pb-[env(safe-area-inset-bottom)]" style={{ '--t': tab } as React.CSSProperties}>
+        <nav aria-label="Principal" className="relative flex overflow-hidden bg-panel pb-[env(safe-area-inset-bottom)]" style={{ '--t': tab } as React.CSSProperties}>
           <span className="pointer-events-none absolute left-0 top-0 h-[3px] w-1/3 transition-transform duration-500 [transform:translateX(calc(var(--t)*100%))] [transition-timing-function:var(--spring)] before:mx-auto before:block before:h-full before:w-8 before:rounded before:bg-[var(--acc)]" aria-hidden="true" />
           {NAV.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.to === '/'} className={({ isActive }) => `flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold ${isActive ? 'text-fg' : 'text-muted'}`}>
