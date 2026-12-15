@@ -115,6 +115,8 @@ test('arquivo sem tags: título = nome do arquivo, artista e álbum desconhecido
 
 test('TrackDto completo; bitDepth null em MP3 e 24 no FLAC 24 bit', async () => {
   const ctx = await loginAs(0);
+  // favoritos de outros testes (e2e) não podem vazar para cá
+  for (const f of await (await ctx.get('/api/favorites')).json()) await ctx.delete(`/api/favorites/${f.track.id}`);
   const tracks: Track[] = (await (await ctx.get('/api/tracks?size=200')).json()).items;
   const flac = tracks.find((t) => t.title === 'Ressaca')!;
   expect(flac).toMatchObject({ format: 'flac', bitDepth: 24, sampleRate: 96000, favorite: false });

@@ -22,8 +22,17 @@ function watchNetwork(page: Page) {
   return { streams, plays };
 }
 
-const visible = (page: Page, role: Parameters<Page['getByRole']>[0], name: string | RegExp) =>
-  page.getByRole(role, { name }).filter({ visible: true }).first();
+/** O controle que o usuário de fato alcança: visível e por cima (no celular o "Agora tocando" cobre o mini player). */
+async function visible(page: Page, role: Parameters<Page['getByRole']>[0], name: string | RegExp) {
+  const all = page.getByRole(role, { name }).filter({ visible: true });
+  await expect(all.first()).toBeVisible();
+  const i = await all.evaluateAll((els) => els.findIndex((el) => {
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!hit && (hit === el || el.contains(hit));
+  }));
+  return all.nth(Math.max(i, 0));
+}
 
 test('fluxo vertical completo', async ({ page }, info) => {
   test.setTimeout(150_000);
@@ -56,14 +65,14 @@ test('fluxo vertical completo', async ({ page }, info) => {
     await expect(page.getByRole('heading', { level: 1, name: 'Águas de Teste' })).toBeVisible();
     const ys: number[] = [];
     for (const t of ['Correnteza', 'Maré Alta', 'Remanso', 'Cachoeira']) {
-      ys.push((await page.getByRole('button', { name: new RegExp(`^${t}.*João Teste`) }).boundingBox())!.y);
+      ys.push((await page.getByRole('button', { name: new RegExp(`^(\\d+ )?${t}.*João Teste`) }).boundingBox())!.y);
     }
     expect(ys, 'faixas na ordem do disco').toEqual([...ys].sort((a, b) => a - b));
     await expectNoHorizontalScroll(page, 'álbum');
   });
 
   await test.step('tocar Correnteza', async () => {
-    await page.getByRole('button', { name: /^Correnteza.*João Teste/ }).click();
+    await page.getByRole('button', { name: /^(\d+ )?Correnteza.*João Teste/ }).click();
     await expect.poll(async () => {
       const a = await audioState(page);
       return a && !a.paused && a.time > 0.3 && a.src.includes(`/api/stream/${correnteza.id}`);
@@ -81,7 +90,7 @@ test('fluxo vertical completo', async ({ page }, info) => {
   });
 
   await test.step('avançar na barra de progresso (seek) → Range 206', async () => {
-    const bar = visible(page, 'slider', 'Progresso da faixa');
+    const bar = await visible(page, 'slider', 'Progresso da faixa');
     const box = (await bar.boundingBox())!;
     await bar.click({ position: { x: box.width * 0.75, y: box.height / 2 } });
     await expect.poll(async () => (await audioState(page))?.time ?? 0, { message: 'currentTime pula para ~6s de 8s' })
@@ -93,14 +102,14 @@ test('fluxo vertical completo', async ({ page }, info) => {
   });
 
   await test.step('pausar e voltar a tocar', async () => {
-    await visible(page, 'button', 'Pausar').click();
+    await (await visible(page, 'button', 'Pausar')).click();
     await expect.poll(async () => (await audioState(page))?.paused).toBe(true);
-    await visible(page, 'button', 'Tocar').click();
+    await (await visible(page, 'button', 'Tocar')).click();
     await expect.poll(async () => (await audioState(page))?.paused).toBe(false);
   });
 
   await test.step('próxima faixa grava o play da anterior (played_ms)', async () => {
-    await visible(page, 'button', 'Próxima faixa').click();
+    await (await visible(page, 'button', 'Próxima faixa')).click();
     await expect.poll(async () => (await audioState(page))?.src ?? '').toContain(`/api/stream/${mare.id}`);
     await expect.poll(() => net.plays.find((p) => p.body.trackId === correnteza.id)?.status, { message: 'POST /api/plays de Correnteza' })
       .toBe(201);
@@ -109,11 +118,13 @@ test('fluxo vertical completo', async ({ page }, info) => {
     expect(play.body.playedMs, 'tempo ouvido > 0').toBeGreaterThan(0);
     expect(play.body.playedMs, 'o pulo na barra não conta como ouvido').toBeLessThan(8_000);
     // pausa para a fila não andar sozinha e mudar o histórico durante o resto do teste
-    await visible(page, 'button', 'Pausar').click();
+    await (await visible(page, 'button', 'Pausar')).click();
+    // no celular o "Agora tocando" cobre a navegação: fecha para seguir
+    if (mobile()) await page.getByRole('button', { name: 'Fechar Agora tocando' }).click();
   });
 
   await test.step('busca com erro de digitação e sem acento', async () => {
-    await visible(page, 'link', 'Buscar').click();
+    await (await visible(page, 'link', 'Buscar')).click();
     const box = page.getByRole('searchbox');
     await box.fill('coreteza');
     const musicas = page.getByRole('region', { name: 'Músicas' });
@@ -138,10 +149,10 @@ test('fluxo vertical completo', async ({ page }, info) => {
       return list.map((f) => f.track.id);
     }, { message: 'favorito salvo na API' }).toContain(correnteza.id);
 
-    await visible(page, 'link', 'Biblioteca').click();
+    await (await visible(page, 'link', 'Biblioteca')).click();
     await page.getByRole('link', { name: 'Favoritos' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Favoritos' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Correnteza.*João Teste/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^(\d+ )?Correnteza.*João Teste/ })).toBeVisible();
     await expectNoHorizontalScroll(page, 'favoritos');
   });
 
@@ -157,11 +168,11 @@ test('fluxo vertical completo', async ({ page }, info) => {
     await expect(dialog.getByRole('status')).toContainText(playlistName);
     await dialog.getByRole('button', { name: 'Fechar' }).click();
 
-    await visible(page, 'link', 'Biblioteca').click();
+    await (await visible(page, 'link', 'Biblioteca')).click();
     await page.getByRole('link', { name: new RegExp(playlistName) }).click();
     await expect(page.getByRole('heading', { level: 1, name: playlistName })).toBeVisible();
     await expect(page.getByText('1 faixas')).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Correnteza.*João Teste/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^(\d+ )?Correnteza.*João Teste/ })).toBeVisible();
     await expectNoHorizontalScroll(page, 'playlist');
 
     await page.getByRole('button', { name: 'Apagar playlist' }).click();
@@ -171,7 +182,7 @@ test('fluxo vertical completo', async ({ page }, info) => {
   });
 
   await test.step('histórico: Continuar ouvindo mostra a última faixa ouvida', async () => {
-    await visible(page, 'link', 'Início').click();
+    await (await visible(page, 'link', 'Início')).click();
     const cont = page.getByRole('region', { name: 'Continuar ouvindo' });
     await expect(cont).toContainText('Correnteza');
     const recent = (await (await page.request.get('/api/plays/recent?limit=5')).json()) as { track: Track; source: string }[];
@@ -187,7 +198,7 @@ test('fluxo vertical completo', async ({ page }, info) => {
     ];
     for (const [path, text] of pages) {
       await page.goto(path);
-      await expect(page.getByRole('main').getByText(text).first()).toBeVisible();
+      await expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible(); // Agora tocando fica fora do <main>
       await expectNoHorizontalScroll(page, `tema claro ${path}`);
     }
     await page.getByRole('button', { name: 'Usar tema escuro' }).filter({ visible: true }).click();

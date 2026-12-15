@@ -13,6 +13,7 @@ const id = (title: string) => tracks.find((t) => t.title === title)!.id;
 test.describe('favoritos', () => {
   test('PUT idempotente → 204; GET mais novo primeiro; TrackDto.favorite = true', async () => {
     const ctx = await loginAs(0);
+    for (const f of await (await ctx.get('/api/favorites')).json()) await ctx.delete(`/api/favorites/${f.track.id}`);
     expect((await ctx.put(`/api/favorites/${id('Correnteza')}`)).status()).toBe(204);
     await new Promise((r) => setTimeout(r, 20));
     expect((await ctx.put(`/api/favorites/${id('Maresia')}`)).status()).toBe(204);

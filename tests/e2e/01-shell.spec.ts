@@ -89,3 +89,14 @@ test('sair volta para o login e a sessão acaba', async ({ page }) => {
   const me = await page.request.get('/api/me');
   expect(me.status()).toBe(401);
 });
+
+test('PWA: manifest com o tipo certo (BUG-004)', async ({ request }) => {
+  const res = await request.get('/manifest.webmanifest');
+  test.skip(res.status() === 404, 'o Vite de desenvolvimento não gera o manifest; rodar contra o compose (nginx)');
+  expect(res.status()).toBe(200);
+  expect(res.headers()['content-type']).toMatch(/^application\/manifest\+json/);
+  const m = await res.json();
+  expect(m.name ?? m.short_name).toBeTruthy();
+  expect(m.display).toBe('standalone');
+  expect((m.icons as { sizes: string }[]).map((i) => i.sizes)).toEqual(expect.arrayContaining(['192x192', '512x512']));
+});

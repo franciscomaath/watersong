@@ -3,7 +3,7 @@
 - **Responsável:** Dev Front (`apps/web/src/components/Dialog.tsx`)
 - **Severidade:** baixa (acessibilidade: o leitor de tela anuncia só "diálogo", sem o título; o VoiceOver do iPhone também)
 - **Lote:** main @ 622633d (tarefa 8)
-- **Status:** aberto
+- **Status:** corrigido e verificado em `main` @ 0f2ffc6 (dev e compose, 1366px e 390px, 2026-12-15)
 
 ## Passos
 1. `cd tests && node scripts/qa-env.mjs up` e abrir http://localhost:5174, entrar como `qa_ana`.
