@@ -90,6 +90,33 @@ class CatalogTest {
     }
 
     @Test
+    void searchByArtistNameReturnsTheirTracksAndAlbumsInAlbumOrder() throws Exception {
+        api("/api/search?q=joao teste").andExpect(status().isOk())
+                .andExpect(jsonPath("$.artists[0].name").value("João Teste"))
+                .andExpect(jsonPath("$.albums[0].title").value("Águas de Teste"))
+                .andExpect(jsonPath("$.albums[0].artist.name").value("João Teste"))
+                .andExpect(jsonPath("$.tracks.length()").value(4))
+                .andExpect(jsonPath("$.tracks[*].artist.name",
+                        org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is("João Teste"))))
+                .andExpect(jsonPath("$.tracks[0].trackNo").value(1))
+                .andExpect(jsonPath("$.tracks[1].trackNo").value(2));
+    }
+
+    @Test
+    void searchByAlbumTitleReturnsItsTracks() throws Exception {
+        api("/api/search?q=sem capa").andExpect(jsonPath("$.albums[0].title").value("Sem Capa"))
+                .andExpect(jsonPath("$.tracks.length()").value(3))
+                .andExpect(jsonPath("$.tracks[*].album.title",
+                        org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is("Sem Capa"))));
+    }
+
+    @Test
+    void titleMatchRanksAboveArtistMatch() throws Exception {
+        // "Correnteza" é título de faixa de João Teste: continua primeiro mesmo com busca por artista no mix
+        api("/api/search?q=correnteza").andExpect(jsonPath("$.tracks[0].title").value("Correnteza"));
+    }
+
+    @Test
     void searchToleratesTypos() throws Exception {
         api("/api/search?q=Coreteza")
                 .andExpect(jsonPath("$.tracks[0].title").value("Correnteza"))

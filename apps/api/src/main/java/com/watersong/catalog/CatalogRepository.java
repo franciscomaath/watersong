@@ -191,17 +191,33 @@ class CatalogRepository {
                 q, limit, -1, ARTIST_MAPPER);
     }
 
+    /** Casar pelo artista ou pelo álbum vale menos que casar pelo título. */
+    private static final String OTHER_WEIGHT = "0.6";
+
+    private static String weighted(String column) {
+        return "(" + OTHER_WEIGHT + " * " + SCORE.formatted(column) + ")";
+    }
+
+    /** Álbum: pelo título ou pelo nome do artista do álbum. */
     List<AlbumSummaryDto> searchAlbums(String q, int limit) {
         String title = "ws_normalize(al.title)";
-        return search(ALBUM_SELECT + " WHERE " + MATCH.formatted(title) + ALBUM_GROUP
-                + " ORDER BY " + SCORE.formatted(title) + " DESC, " + title + ", al.id LIMIT :limit",
+        String artist = "aa.name_normalized";
+        return search(ALBUM_SELECT + " WHERE (" + MATCH.formatted(title) + " OR " + MATCH.formatted(artist) + ")"
+                + ALBUM_GROUP + " ORDER BY greatest(" + SCORE.formatted(title) + ", " + weighted(artist) + ") DESC, "
+                + "aa.name_normalized, al.year NULLS LAST, " + title + ", al.id LIMIT :limit",
                 q, limit, -1, ALBUM_MAPPER);
     }
 
+    /** Faixa: pelo título, pelo artista da faixa ou pelo título do álbum. */
     List<TrackDto> searchTracks(long userId, String q, int limit) {
         String title = "ws_normalize(t.title)";
-        return search(TRACK_SELECT + " WHERE " + MATCH.formatted(title)
-                + " ORDER BY " + SCORE.formatted(title) + " DESC, " + title + ", t.id LIMIT :limit",
+        String artist = "ar.name_normalized";
+        String album = "ws_normalize(al.title)";
+        return search(TRACK_SELECT + " WHERE (" + MATCH.formatted(title) + " OR " + MATCH.formatted(artist)
+                + " OR " + MATCH.formatted(album) + ")"
+                + " ORDER BY greatest(" + SCORE.formatted(title) + ", " + weighted(artist) + ", " + weighted(album)
+                + ") DESC, ar.name_normalized, " + album + ", al.id, coalesce(t.disc_no, 1), "
+                + "coalesce(t.track_no, 0), " + title + ", t.id LIMIT :limit",
                 q, limit, userId, TRACK_MAPPER);
     }
 
