@@ -26,7 +26,7 @@ export default function Home() {
         {tracks.isError && <p role="alert" className="text-red-400">Não foi possível carregar as faixas.</p>}
         {tracks.data?.items.length === 0 && <p className="text-muted">A biblioteca está vazia. Rode o scan na API.</p>}
         {tracks.data?.items.map((t, i) => (
-          <TrackRow key={t.id} track={t} onPlay={() => playQueue(tracks.data.items, i, 'album')} />
+          <TrackRow key={t.id} track={t} onPlay={() => playQueue(tracks.data.items, i, 'queue')} />
         ))}
       </section>
     </div>
