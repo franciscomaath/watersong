@@ -89,6 +89,23 @@ class AuthTest {
     }
 
     @Test
+    void errorBodiesAlwaysCarryTypeAndInstance() throws Exception {
+        String[] bodies = {"{\"username\":\"ana\",\"password\":\"errada\"}",
+                "{\"username\":\"\",\"password\":\"x\"}", "{\"username\":"};
+        int[] statuses = {401, 400, 400};
+        for (int i = 0; i < bodies.length; i++) {
+            MvcResult r = login(bodies[i]);
+            String json = r.getResponse().getContentAsString();
+            assertThat(r.getResponse().getStatus()).isEqualTo(statuses[i]);
+            assertThat(json).contains("\"type\":\"about:blank\"", "\"instance\":\"/api/auth/login\"");
+        }
+        assertThat(login(bodies[2]).getResponse().getContentAsString()).contains("JSON inválido");
+        mvc.perform(get("/api/artists/999999").cookie(Sessions.login(mvc, Sessions.ANA)))
+                .andExpect(jsonPath("$.type").value("about:blank"))
+                .andExpect(jsonPath("$.instance").value("/api/artists/999999"));
+    }
+
+    @Test
     void logoutInvalidatesSessionAndWorksWithoutOne() throws Exception {
         Cookie cookie = Sessions.login(mvc, Sessions.BETO);
         mvc.perform(post("/api/auth/logout").cookie(cookie)).andExpect(status().isNoContent());
