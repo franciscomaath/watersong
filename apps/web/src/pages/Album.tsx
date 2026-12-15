@@ -1,8 +1,9 @@
 import { useParams } from 'react-router'
 import { useAlbum } from '../api/queries'
+import { Band, PlayBig } from '../components/Band'
 import { Cover } from '../components/Cover'
-import { PlayIcon } from '../components/Icons'
-import { BackButton, Status } from '../components/PageHeader'
+import { Status } from '../components/PageHeader'
+import { TLink } from '../components/TLink'
 import { TrackRow } from '../components/TrackRow'
 import { usePlayer } from '../player/store'
 
@@ -12,23 +13,23 @@ export default function Album() {
   const playQueue = usePlayer((s) => s.playQueue)
   const a = q.data
   return (
-    <div className="p-4 desk:p-6">
-      <BackButton />
-      <Status query={q}>
-        {a && (
-          <>
-            <div className="my-4 flex flex-col items-center gap-4 desk:flex-row desk:items-end">
-              <Cover coverUrl={a.coverUrl} size={300} className="w-48 rounded-xl desk:w-56" />
-              <div className="min-w-0 text-center desk:text-left">
-                <h1 className="text-3xl font-bold">{a.title}</h1>
-                <p className="text-muted">{a.artist.name}{a.year ? ` · ${a.year}` : ''} · {a.trackCount} faixas</p>
-              </div>
+    <Status query={q}>
+      {a && (
+        <>
+          <Band coverUrl={a.coverUrl}>
+            <Cover hero coverUrl={a.coverUrl} size={600} className="w-44 rounded-xl shadow-[0_20px_50px_rgba(0,0,0,0.45)] desk:w-56" />
+            <div className="min-w-0">
+              <p className="text-xs font-bold uppercase tracking-wider">Álbum</p>
+              <h1 className="break-words text-3xl font-extrabold tracking-tight desk:text-5xl">{a.title}</h1>
+              <p className="mt-1 text-muted"><TLink to={`/artist/${a.artist.id}`} className="font-bold text-fg hover:underline">{a.artist.name}</TLink>{a.year ? ` · ${a.year}` : ''} · {a.trackCount} faixas</p>
             </div>
-            <button type="button" aria-label={`Tocar ${a.title}`} className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-water text-on-water" onClick={() => playQueue(a.tracks, 0, 'album')}><PlayIcon width={28} height={28} /></button>
-            {a.tracks.map((t, i) => <TrackRow key={t.id} track={t} showCover={false} onPlay={() => playQueue(a.tracks, i, 'album')} />)}
-          </>
-        )}
-      </Status>
-    </div>
+          </Band>
+          <div className="px-3 pb-6 desk:px-6">
+            <div className="mb-3 px-1"><PlayBig label={`Tocar ${a.title}`} onClick={() => playQueue(a.tracks, 0, 'album')} /></div>
+            {a.tracks.map((t, i) => <TrackRow key={t.id} track={t} index={i} showCover={false} onPlay={() => playQueue(a.tracks, i, 'album')} />)}
+          </div>
+        </>
+      )}
+    </Status>
   )
 }

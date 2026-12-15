@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { api, ApiError } from './client'
 import { queryClient } from './queryClient'
-import type { Page, RecentPlayDto, TrackDto, UserDto } from './types'
+import type { Page, RecentPlayDto, ScanStatusDto, TrackDto, UserDto } from './types'
 
 export const meKey = ['me'] as const
 
@@ -101,7 +101,7 @@ export function useAlbums(sort: 'title' | 'year' | 'recent' = 'title', size = 50
   })
 }
 export function useAlbum(id: number) {
-  return useQuery({ queryKey: ['album', id], queryFn: () => api.get<AlbumDetailDto>(`/albums/${id}`) })
+  return useQuery({ queryKey: ['album', id], enabled: Number.isFinite(id), queryFn: () => api.get<AlbumDetailDto>(`/albums/${id}`) })
 }
 export function useArtists() {
   return useQuery({
@@ -110,7 +110,7 @@ export function useArtists() {
   })
 }
 export function useArtist(id: number) {
-  return useQuery({ queryKey: ['artist', id], queryFn: () => api.get<ArtistDetailDto>(`/artists/${id}`) })
+  return useQuery({ queryKey: ['artist', id], enabled: Number.isFinite(id), queryFn: () => api.get<ArtistDetailDto>(`/artists/${id}`) })
 }
 export function useFavorites() {
   return useQuery({ queryKey: ['favorites'], queryFn: () => api.get<FavoriteDto[]>('/favorites') })
@@ -119,7 +119,7 @@ export function usePlaylists() {
   return useQuery({ queryKey: ['playlists'], queryFn: () => api.get<PlaylistSummaryDto[]>('/playlists') })
 }
 export function usePlaylist(id: number) {
-  return useQuery({ queryKey: ['playlist', id], queryFn: () => api.get<PlaylistDetailDto>(`/playlists/${id}`) })
+  return useQuery({ queryKey: ['playlist', id], enabled: Number.isFinite(id), queryFn: () => api.get<PlaylistDetailDto>(`/playlists/${id}`) })
 }
 
 /** Favoritos otimistas: o coração muda na hora, em qualquer tela. */
@@ -171,5 +171,29 @@ export function usePlaylistActions() {
         api.delete<void>(`/playlists/${id}/tracks/${position}`),
       onSuccess: (_d, v) => refresh(v.id),
     }),
+  }
+}
+
+/** Estado do scan; consulta a cada 1,5 s enquanto `running`. */
+export function useScanStatus() {
+  return useQuery({
+    queryKey: ['scan'],
+    queryFn: () => api.get<ScanStatusDto>('/library/scan/status'),
+    staleTime: 0,
+    refetchInterval: (q) => (q.state.data?.state === 'running' ? 1500 : false),
+  })
+}
+
+export function useStartScan() {
+  return useMutation({
+    mutationFn: () => api.post<ScanStatusDto>('/library/scan'),
+    onSuccess: (st) => queryClient.setQueryData(['scan'], st),
+  })
+}
+
+/** Catálogo: tudo que o scan pode mudar. */
+export function invalidateCatalog() {
+  for (const k of ['albums', 'album', 'artists', 'artist', 'search', 'tracks', 'recent']) {
+    void queryClient.invalidateQueries({ queryKey: [k] })
   }
 }

@@ -10,7 +10,6 @@ import Home from './pages/Home'
 import Library from './pages/Library'
 import NowPlaying from './pages/NowPlaying'
 import Playlist from './pages/Playlist'
-import Queue from './pages/Queue'
 import Search from './pages/Search'
 import Login from './pages/Login'
 import Placeholder from './pages/Placeholder'
@@ -42,7 +41,6 @@ export default function App() {
           <Route path="artist/:id" element={<Artist />} />
           <Route path="playlist/:id" element={<Playlist />} />
           <Route path="favorites" element={<Favorites />} />
-          <Route path="queue" element={<Queue />} />
           <Route path="now-playing" element={<NowPlaying />} />
           <Route path="*" element={<Placeholder title="Não encontrado" />} />
         </Route>

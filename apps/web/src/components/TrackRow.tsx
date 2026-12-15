@@ -5,7 +5,8 @@ import { formatTime } from '../lib/format'
 import { currentTrack, usePlayer } from '../player/store'
 import { Cover } from './Cover'
 import { Dialog } from './Dialog'
-import { HeartIcon, PlusIcon } from './Icons'
+import { burst } from '../lib/motion'
+import { Icon } from './Icons'
 
 export function FavButton({ track, className = '' }: { track: TrackDto; className?: string }) {
   const map = useFavOverride((s) => s.map)
@@ -16,10 +17,16 @@ export function FavButton({ track, className = '' }: { track: TrackDto; classNam
       type="button"
       aria-label={fav ? `Remover ${track.title} dos favoritos` : `Favoritar ${track.title}`}
       aria-pressed={fav}
-      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${fav ? 'text-accent' : 'text-muted'} ${className}`}
-      onClick={() => toggle.mutate({ track, favorite: !fav })}
+      className={`ib like ${fav ? 'on' : ''} ${className}`}
+      onClick={(e) => {
+        if (!fav) {
+          burst(e.currentTarget)
+          e.currentTarget.classList.add('pop')
+        }
+        toggle.mutate({ track, favorite: !fav })
+      }}
     >
-      <HeartIcon filled={fav} />
+      <Icon name="heart" />
     </button>
   )
 }
@@ -28,8 +35,8 @@ export function AddToPlaylistButton({ track }: { track: TrackDto }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button type="button" aria-label={`Adicionar ${track.title} a uma playlist`} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted" onClick={() => setOpen(true)}>
-        <PlusIcon />
+      <button type="button" aria-label={`Adicionar ${track.title} a uma playlist`} className="ib" onClick={() => setOpen(true)}>
+        <Icon name="plus" />
       </button>
       {open && <AddDialog track={track} onClose={() => setOpen(false)} />}
     </>
@@ -71,13 +78,14 @@ function AddDialog({ track, onClose }: { track: TrackDto; onClose: () => void })
   )
 }
 
-type Props = { track: TrackDto; onPlay: () => void; extra?: React.ReactNode; showCover?: boolean }
+type Props = { track: TrackDto; onPlay: () => void; extra?: React.ReactNode; showCover?: boolean; index?: number }
 
-export function TrackRow({ track, onPlay, extra, showCover = true }: Props) {
+export function TrackRow({ track, onPlay, extra, showCover = true, index }: Props) {
   const isCurrent = usePlayer((s) => currentTrack(s)?.id === track.id)
   return (
-    <div className="flex items-center rounded-lg hover:bg-raised">
+    <div className={`group flex items-center rounded-lg hover:bg-raised ${isCurrent ? 'tr-on' : ''}`}>
       <button type="button" onClick={onPlay} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 px-2 py-1 text-left">
+        {!showCover && <span className="flex w-6 shrink-0 justify-center text-sm tabular-nums text-muted">{index != null && <span className="num">{index + 1}</span>}<span className="eq"><i /><i /><i /></span></span>}
         {showCover && <Cover coverUrl={track.coverUrl} size={96} className="h-11 w-11 shrink-0 rounded-md" />}
         <span className="min-w-0 flex-1">
           <span className={`block truncate font-medium ${isCurrent ? 'text-accent' : ''}`}>{track.title}</span>

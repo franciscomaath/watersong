@@ -5,6 +5,22 @@ import type { AlbumRef, AlbumSummaryDto, ArtistRef, ArtistSummaryDto, Page, Play
 const user: UserDto = { id: 1, username: 'francisco', displayName: 'Francisco' }
 let logged = localStorage.getItem('mock-session') === '1'
 
+let scanStartedAt = 0
+function scanStatus() {
+  const running = Date.now() - scanStartedAt < 3000
+  const n = Math.min(12, Math.floor((Date.now() - scanStartedAt) / 250))
+  return {
+    state: running ? 'running' : 'idle',
+    startedAt: scanStartedAt ? new Date(scanStartedAt).toISOString() : null,
+    finishedAt: running || !scanStartedAt ? null : new Date(scanStartedAt + 3000).toISOString(),
+    filesSeen: scanStartedAt ? (running ? n : 12) : 0,
+    filesProcessed: scanStartedAt ? (running ? n : 12) : 0,
+    filesSkipped: 0,
+    errors: 0,
+    lastError: null,
+  }
+}
+
 const artists: ArtistRef[] = [
   { id: 7, name: 'Djavan' },
   { id: 8, name: 'Marisa Monte' },
@@ -87,6 +103,8 @@ const badRequest = () => HttpResponse.json({ status: 400, title: 'Bad Request' }
 const findPlaylist = (params: Ctx['params']) => playlists.find((x) => x.id === Number(params.id))
 
 const catalogHandlers = [
+  http.get('/api/library/scan/status', guard(() => HttpResponse.json(scanStatus()))),
+  http.post('/api/library/scan', guard(() => { scanStartedAt = Date.now(); return HttpResponse.json(scanStatus(), { status: 202 }) })),
   http.get('/api/albums', guard(() => HttpResponse.json(page(albums.map((a) => albumSummary(a.id)))))),
   http.get('/api/albums/:id', guard(({ params }) => {
     const id = Number(params.id)

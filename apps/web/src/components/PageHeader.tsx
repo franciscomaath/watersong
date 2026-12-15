@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router'
-import { BackIcon } from './Icons'
+import { Icon } from './Icons'
 
 export function BackButton() {
   const navigate = useNavigate()
   return (
-    <button type="button" aria-label="Voltar" className="flex h-11 w-11 items-center justify-center rounded-full bg-raised" onClick={() => void navigate(-1)}>
-      <BackIcon />
+    <button type="button" aria-label="Voltar" className="ib bg-raised" onClick={() => void navigate(-1)}>
+      <Icon name="chev" className="rotate-90" />
     </button>
   )
 }

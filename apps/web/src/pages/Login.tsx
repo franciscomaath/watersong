@@ -3,7 +3,7 @@ import { ApiError } from '../api/client'
 import { useLogin } from '../api/queries'
 import { Logo } from '../components/Icons'
 
-const field = 'h-12 w-full rounded-lg border border-line bg-panel px-3 text-fg placeholder:text-muted'
+const field = 'h-12 w-full rounded-lg border border-line bg-raised px-3 text-fg placeholder:text-muted'
 
 export default function Login() {
   const login = useLogin()
@@ -32,7 +32,7 @@ export default function Login() {
       <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-4">
         <div className="flex flex-col items-center gap-3 pb-4">
           <Logo size={64} />
-          <h1 className="text-3xl font-bold">Watersong</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight">Watersong</h1>
         </div>
         <label className="flex flex-col gap-1 text-sm text-muted">
           Usuário
