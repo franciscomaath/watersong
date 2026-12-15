@@ -1,0 +1,82 @@
+# Plano de testes do Watersong (QA)
+
+Referência: **Critérios de pronto** do `SPEC.md`, contrato `docs/api-contract.md` e o visual de `docs/prototipo.html`
+(o protótipo ainda não está no repositório; os testes visuais usam as regras do SPEC: sem rolagem lateral, alvos ≥ 44px, tema claro/escuro).
+
+Última rodada: **15/12/2026**, lote `main @ 622633d` (tarefas 1, 3, 4, 5, 6, 7, 8).
+Legenda: ✅ passou · ❌ falhou (bug aberto) · ⚠️ manual pendente · ⏳ ainda não implementado.
+
+## Como rodar
+
+```bash
+cd tests
+npm ci && npx playwright install chromium
+npm run fixtures                     # recria tests/fixtures/library do zero (ffmpeg)
+node scripts/qa-env.mjs lote [branches...]   # lote descartável qa/lote = main + branches (nunca no test/qa)
+node scripts/qa-env.mjs up           # Postgres 5434 + API 8081 + Vite 5174, banco zerado
+npx playwright test                  # contrato + e2e desktop (1366px) + e2e celular (390px)
+node scripts/qa-env.mjs down
+```
+Senhas de teste: geradas em `tests/.env.qa` (fora do git). Backend: `cd apps/api && ./mvnw test`.
+
+## 1. Critérios de pronto
+
+| # | Critério | Como verifico | Teste | Status |
+|---|---|---|---|---|
+| C1 | Scan da pasta de teste (MP3 + FLAC) popula artistas, álbuns, faixas e capas | Banco zerado → `POST /scan` → 12 faixas, 4 álbuns, 5 artistas, 0 erros; tags batem com `fixtures/expected.json`; capas embutida e `folder.jpg` em 96/300/600 | `contract/10-scan` (1º scan, tags), `contract/20-catalog`, `contract/50-covers` | ✅ |
+| C1b | 2º scan sem mudanças não reprocessa nada | 2º scan: `filesProcessed 0`, `filesSkipped 12`; mudar o `mtime` de 1 arquivo reprocessa só ele, sem duplicar | `contract/10-scan` | ✅ |
+| C2 | Busca: `joao` → João, `Coreteza` → Correnteza | API: artista "João Teste"; Correnteza em 1º. Navegador: digitar `coreteza` e `joao` na tela Buscar | `contract/30-search`, `e2e/02-fluxo` (passo busca) | ✅ |
+| C3 | Arrastar a barra de progresso funciona (206 + Content-Range) | API: Range no meio → 206, bytes exatos, `Content-Range`; aberto e sufixo; 416 fora do arquivo. Navegador: clicar a 75% da barra → `currentTime` ~6 s e respostas 206 do `/api/stream` | `contract/40-stream`, `e2e/02-fluxo` (passo seek) | ✅ (416 com defeito: BUG-002) |
+| C4 | iPhone (PWA): toca com tela bloqueada e controles da tela de bloqueio | Roteiro manual com o Francisco | `manual/iphone.md` | ⚠️ manual pendente (tarefa 9 ainda não feita) |
+| C5 | Dois usuários: favoritos, playlists e histórico separados | Usuário 0 e 1 pela API: favoritos, `TrackDto.favorite`, playlist da outra → 404 em todas as rotas, `recent` separado. Navegador: desktop usa a Ana, celular a Bia | `contract/80-isolation`, `e2e/02-fluxo` | ✅ |
+| C5b | Cada reprodução gera registro em `plays` com `played_ms` | API: `POST /plays` 201; navegador: trocar de faixa envia o play da anterior com `playedMs > 0` e < duração (seek não conta); conferido na tabela `plays` | `contract/60-plays`, `e2e/02-fluxo` (passo próxima faixa) | ✅ |
+| C6 | Sem login, `/api/stream/*` → 401 | 15+ rotas protegidas sem cookie, com Range, cookie falso, cookie depois do logout | `contract/00-auth` | ✅ |
+| C7 | Testes do back-end passando | `./mvnw test` no lote | manual (comando) | ✅ 50 testes, 0 falhas |
+| C7b | `docker compose up` sobe tudo do zero | Clonar limpo → `docker compose up` → login e tocar | manual | ⏳ tarefa 10 |
+
+## 2. Contrato da API (rota → caso de teste)
+
+| Rota | Casos | Teste | Status |
+|---|---|---|---|
+| Formato de erro (§1) | ProblemDetail com `type`, `title`, `status`, `detail`, `instance`; 400 com `errors` | todos via `support/api.ts → expectProblem` | ❌ BUG-001 (`type`/`instance` faltam nos erros do Spring MVC) |
+| `POST /api/auth/login` | 200 UserDto + cookie HttpOnly/SameSite=Lax/30 dias; senha errada = usuário inexistente; 400 com `errors`; JSON quebrado 400; troca o id da sessão | `contract/00-auth` | ✅ (exceto BUG-001) |
+| `POST /api/auth/logout` | 204, apaga o cookie, cookie antigo vira 401; sem sessão 204 | `contract/00-auth` | ✅ |
+| `GET /api/me` | 401 sem sessão; sessão sobrevive a reiniciar a API | `contract/00-auth`, `contract/99-session-restart` | ✅ |
+| `POST /api/library/scan` · `GET /scan/status` | 202 + status; scan em andamento não inicia outro; contadores | `contract/10-scan` | ✅ |
+| `GET /api/artists`, `/{id}` | paginação, ordem, "Artista desconhecido", contagens, 404, id não numérico 400 | `contract/20-catalog` | ✅ (exceto BUG-001) |
+| `GET /api/albums`, `/{id}` | sort title/year/recent, faixas por disco e número, `coverUrl`, "Álbum desconhecido", 404 | `contract/20-catalog` | ✅ (exceto BUG-001) |
+| `GET /api/tracks` | campos do TrackDto, `bitDepth` 24/16/null, bitrate de FLAC preenchido, duração ±100 ms, `size>200` → 200, `page<0`/`size<1` → 400 | `contract/10-scan`, `contract/20-catalog` | ✅ (exceto BUG-001) |
+| `GET /api/search` | joao, Coreteza, prefixo `dja`, acento nos 2 sentidos, `100%`, `[`, q vazio, limit 10/50 | `contract/30-search` | ✅ |
+| `GET /api/stream/{id}` | 200 inteiro + Accept-Ranges + MIME; 206 meio/aberto/sufixo; 416; 404 inexistente e arquivo sumido; path traversal | `contract/40-stream` | ❌ BUG-002 (404 sem corpo; 416 manda o arquivo inteiro) |
+| `GET /api/covers/{id}` | 96/300/600 quadrado JPEG, padrão 300, Cache-Control + ETag + 304, size inválido 400, sem capa 404 | `contract/50-covers` | ✅ (exceto BUG-001) |
+| `POST /api/plays` | 201 {id}; todos os `source`; `playedMs` 0; `startedAt` opcional; 400 source inválido/negativo/ausente; 404; `userId` do corpo ignorado | `contract/60-plays` | ✅ (exceto BUG-001) |
+| `GET /api/plays/recent` | 1 por faixa, mais nova primeiro, limit | `contract/60-plays` | ✅ |
+| `PUT/DELETE /api/favorites/{id}` · `GET /api/favorites` | idempotente, ordem, `favorite` no TrackDto, 404 | `contract/70-favorites-playlists` | ✅ (exceto BUG-001) |
+| `/api/playlists` (GET, POST, GET id, PATCH, DELETE, POST tracks, DELETE position) | ciclo completo, `Location`, trim, 1..100 caracteres, faixa repetida, `coverUrls`, renumeração, 400/404, playlist de outro usuário → 404 | `contract/70-favorites-playlists`, `contract/80-isolation` | ✅ (exceto BUG-001) |
+
+## 3. Web no navegador (Playwright, 1366px e 390px)
+
+| Caso | Teste | Status |
+|---|---|---|
+| Login errado mostra alerta e não entra | `e2e/01-shell` | ✅ |
+| Layout: desktop com lateral + barra do player; celular com abas embaixo, sem barra do player | `e2e/01-shell` | ✅ |
+| Navegar Início/Buscar/Biblioteca (3 filtros)/Agora tocando sem rolagem lateral; alvos ≥ 44px; botões só com ícone têm nome | `e2e/01-shell` | ✅ |
+| Tema claro troca na hora e persiste após recarregar | `e2e/01-shell`, `e2e/02-fluxo` | ✅ |
+| Sair → login; sessão morta | `e2e/01-shell` | ✅ |
+| Fluxo vertical: login → álbum → tocar → seek (206) → pausar → próxima (play gravado) → busca `coreteza`/`joao` → favoritar → playlist (criar, abrir, apagar) → "Continuar ouvindo" → tema claro em todas as telas | `e2e/02-fluxo` | ✅ (BUG-003: diálogo sem nome acessível) |
+| Comparação visual com `docs/prototipo.html` | manual | ⏳ protótipo não está no repo |
+
+## 4. Manual
+
+| Caso | Onde | Status |
+|---|---|---|
+| iPhone PWA: instalar, tocar com tela bloqueada, controles da tela de bloqueio, Media Session | `manual/iphone.md` | ⚠️ aguardando tarefa 9 e o Francisco |
+| `docker compose up` do zero | este plano, C7b | ⏳ tarefa 10 |
+
+## 5. Bugs
+
+| Bug | Dono | Status |
+|---|---|---|
+| [BUG-001](bugs/BUG-001-problemdetail-sem-type-instance.md) erros sem `type`/`instance` | Dev Back | aberto |
+| [BUG-002](bugs/BUG-002-stream-erros-fora-do-formato.md) stream: 404 sem corpo, 416 com o arquivo inteiro | Dev Back | aberto |
+| [BUG-003](bugs/BUG-003-dialog-sem-nome-acessivel.md) `<dialog>` sem nome acessível | Dev Front | aberto |

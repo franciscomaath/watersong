@@ -1,0 +1,86 @@
+import { expect, type Page } from '@playwright/test';
+import { env } from '../support/env';
+
+export const isMobile = (page: Page) => (page.viewportSize()?.width ?? 0) < 900;
+
+/**
+ * O app usa um `new Audio()` fora do DOM. Este script, injetado antes do app, guarda a
+ * instância em window.__ws_audio quando ela toca, para o teste ler currentTime/paused.
+ */
+export async function trackAudio(page: Page) {
+  await page.addInitScript(() => {
+    const orig = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      (window as unknown as { __ws_audio: HTMLMediaElement }).__ws_audio = this;
+      return orig.call(this);
+    };
+  });
+}
+
+export async function audioState(page: Page) {
+  return page.evaluate(() => {
+    const a = (window as unknown as { __ws_audio?: HTMLMediaElement }).__ws_audio;
+    return a ? { src: a.currentSrc, time: a.currentTime, paused: a.paused, duration: a.duration } : null;
+  });
+}
+
+export async function loginUi(page: Page, index: 0 | 1 = 0) {
+  const u = env.users[index];
+  await page.goto('/');
+  await page.getByLabel('Usuário').fill(u.username);
+  await page.getByLabel('Senha').fill(u.password);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Início' })).toBeVisible();
+}
+
+/** Nada pode gerar rolagem lateral (critério do protótipo e do celular). */
+export async function expectNoHorizontalScroll(page: Page, where: string) {
+  const m = await page.evaluate(() => {
+    const vw = document.documentElement.clientWidth;
+    const offenders: string[] = [];
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      if (r.right > vw + 1 || r.left < -1) {
+        // ignora quem está dentro de um contêiner que recorta (overflow hidden/auto) ou fora da tela de propósito
+        let clipped = false;
+        for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+          const ox = getComputedStyle(p).overflowX;
+          if (ox !== 'visible') { const pr = p.getBoundingClientRect(); if (pr.right <= vw + 1 && pr.left >= -1) { clipped = true; break; } }
+        }
+        if (!clipped) offenders.push(`${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}.${String(el.className).slice(0, 60)} [${Math.round(r.left)}..${Math.round(r.right)}]`);
+      }
+    }
+    window.scrollTo(10_000, window.scrollY);
+    const scrolledX = window.scrollX;
+    window.scrollTo(0, window.scrollY);
+    return {
+      vw,
+      docScroll: document.documentElement.scrollWidth,
+      bodyScroll: document.body.scrollWidth,
+      scrolledX,
+      offenders: offenders.slice(0, 5),
+    };
+  });
+  expect(m.scrolledX, `${where}: a página rola na horizontal (${JSON.stringify(m)})`).toBe(0);
+  expect(m.docScroll, `${where}: scrollWidth > viewport (${JSON.stringify(m)})`).toBeLessThanOrEqual(m.vw);
+  expect(m.offenders, `${where}: elementos saindo da tela`).toEqual([]);
+}
+
+/** Regras gerais do SPEC: alvos de toque ≥ 44px e botões só com ícone com aria-label. */
+export async function expectAccessibleControls(page: Page, where: string) {
+  const problems = await page.evaluate(() => {
+    const out: string[] = [];
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('button, a[href], input[type=range], [role=button]'))) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === 'hidden') continue;
+      const name = (el.getAttribute('aria-label') ?? el.textContent ?? '').trim();
+      if (!name) out.push(`sem nome acessível: <${el.tagName.toLowerCase()} class="${String(el.className).slice(0, 50)}">`);
+      if (r.height < 44 - 0.5 || (el.tagName !== 'A' && el.tagName !== 'INPUT' && r.width < 44 - 0.5)) {
+        out.push(`alvo ${Math.round(r.width)}x${Math.round(r.height)} < 44: "${name.slice(0, 30)}"`);
+      }
+    }
+    return out;
+  });
+  expect(problems, `${where}: controles`).toEqual([]);
+}
