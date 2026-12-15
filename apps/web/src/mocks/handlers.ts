@@ -1,6 +1,6 @@
 // Mocks de DEV (VITE_MOCK=true), seguindo docs/api-contract.md. Nunca entram no build.
 import { http, HttpResponse } from 'msw'
-import type { AlbumRef, ArtistRef, Page, RecentPlayDto, TrackDto, UserDto } from '../api/types'
+import type { AlbumRef, AlbumSummaryDto, ArtistRef, ArtistSummaryDto, Page, PlaylistSummaryDto, RecentPlayDto, TrackDto, UserDto } from '../api/types'
 
 const user: UserDto = { id: 1, username: 'francisco', displayName: 'Francisco' }
 let logged = localStorage.getItem('mock-session') === '1'
@@ -60,6 +60,83 @@ function wav(seconds: number, freq: number): Uint8Array {
   return new Uint8Array(buf)
 }
 
+const albumSummary = (id: number): AlbumSummaryDto => {
+  const a = albums.find((x) => x.id === id)!
+  const ts = tracks.filter((t) => t.album.id === id)
+  return { id, title: a.title, artist: a.artist, year: a.year, trackCount: ts.length, durationMs: ts.reduce((n, t) => n + t.durationMs, 0), coverUrl: `/api/covers/${id}` }
+}
+const artistSummary = (a: ArtistRef): ArtistSummaryDto => {
+  const als = albums.filter((x) => x.artist.id === a.id)
+  return { id: a.id, name: a.name, albumCount: als.length, trackCount: tracks.filter((t) => t.artist.id === a.id).length, coverUrl: `/api/covers/${als[0]!.id}` }
+}
+const norm = (x: string) => x.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+
+type MockPlaylist = { id: number; name: string; createdAt: string; trackIds: number[] }
+const playlists: MockPlaylist[] = []
+let nextPlaylist = 1
+const playlistSummary = (p: MockPlaylist): PlaylistSummaryDto => {
+  const ts = p.trackIds.map((id) => tracks.find((t) => t.id === id)!)
+  return { id: p.id, name: p.name, createdAt: p.createdAt, trackCount: ts.length, durationMs: ts.reduce((n, t) => n + t.durationMs, 0), coverUrls: [...new Set(ts.map((t) => t.coverUrl!))].slice(0, 4) }
+}
+const playlistDetail = (p: MockPlaylist) => ({ ...playlistSummary(p), tracks: p.trackIds.map((id, position) => ({ position, track: tracks.find((t) => t.id === id)! })) })
+const notFound = () => HttpResponse.json({ status: 404, title: 'Not Found' }, { status: 404 })
+type Ctx = { request: Request; params: Record<string, string | readonly string[] | undefined> }
+const guard = (fn: (c: Ctx) => Response | Promise<Response>) => (c: Ctx) => (logged ? fn(c) : unauthorized())
+const noContent = () => new HttpResponse(null, { status: 204 })
+const badRequest = () => HttpResponse.json({ status: 400, title: 'Bad Request' }, { status: 400 })
+const findPlaylist = (params: Ctx['params']) => playlists.find((x) => x.id === Number(params.id))
+
+const catalogHandlers = [
+  http.get('/api/albums', guard(() => HttpResponse.json(page(albums.map((a) => albumSummary(a.id)))))),
+  http.get('/api/albums/:id', guard(({ params }) => {
+    const id = Number(params.id)
+    return albums.some((a) => a.id === id) ? HttpResponse.json({ ...albumSummary(id), tracks: tracks.filter((t) => t.album.id === id) }) : notFound()
+  })),
+  http.get('/api/artists', guard(() => HttpResponse.json(page(artists.map(artistSummary))))),
+  http.get('/api/artists/:id', guard(({ params }) => {
+    const a = artists.find((x) => x.id === Number(params.id))
+    return a ? HttpResponse.json({ ...artistSummary(a), albums: albums.filter((x) => x.artist.id === a.id).map((x) => albumSummary(x.id)), tracks: tracks.filter((t) => t.artist.id === a.id) }) : notFound()
+  })),
+  http.get('/api/search', guard(({ request }) => {
+    const q = norm(new URL(request.url).searchParams.get('q') ?? '').trim()
+    if (!q) return HttpResponse.json({ artists: [], albums: [], tracks: [] })
+    return HttpResponse.json({
+      artists: artists.filter((a) => norm(a.name).includes(q)).map(artistSummary),
+      albums: albums.filter((a) => norm(a.title).includes(q)).map((a) => albumSummary(a.id)),
+      tracks: tracks.filter((t) => norm(t.title).includes(q)),
+    })
+  })),
+  http.get('/api/favorites', guard(() => HttpResponse.json(tracks.filter((t) => t.favorite).map((track) => ({ addedAt: new Date().toISOString(), track }))))),
+  http.put('/api/favorites/:id', guard(({ params }) => { const t = tracks.find((x) => x.id === Number(params.id)); if (!t) return notFound(); t.favorite = true; return noContent() })),
+  http.delete('/api/favorites/:id', guard(({ params }) => { const t = tracks.find((x) => x.id === Number(params.id)); if (!t) return notFound(); t.favorite = false; return noContent() })),
+  http.get('/api/playlists', guard(() => HttpResponse.json([...playlists].reverse().map(playlistSummary)))),
+  http.post('/api/playlists', guard(async ({ request }) => {
+    const name = ((await request.json()) as { name?: string }).name?.trim() ?? ''
+    if (!name || name.length > 100) return badRequest()
+    const p = { id: nextPlaylist++, name, createdAt: new Date().toISOString(), trackIds: [] }
+    playlists.push(p)
+    return HttpResponse.json(playlistSummary(p), { status: 201 })
+  })),
+  http.get('/api/playlists/:id', guard(({ params }) => { const p = findPlaylist(params); return p ? HttpResponse.json(playlistDetail(p)) : notFound() })),
+  http.patch('/api/playlists/:id', guard(async ({ request, params }) => {
+    const p = findPlaylist(params); if (!p) return notFound()
+    const name = ((await request.json()) as { name?: string }).name?.trim() ?? ''
+    if (!name || name.length > 100) return badRequest()
+    p.name = name
+    return HttpResponse.json(playlistSummary(p))
+  })),
+  http.delete('/api/playlists/:id', guard(({ params }) => { const p = findPlaylist(params); if (!p) return notFound(); playlists.splice(playlists.indexOf(p), 1); return noContent() })),
+  http.post('/api/playlists/:id/tracks', guard(async ({ request, params }) => {
+    const p = findPlaylist(params); if (!p) return notFound()
+    const ids = ((await request.json()) as { trackIds?: number[] }).trackIds ?? []
+    if (!ids.length) return badRequest()
+    if (ids.some((i) => !tracks.some((t) => t.id === i))) return notFound()
+    p.trackIds.push(...ids)
+    return HttpResponse.json(playlistDetail(p))
+  })),
+  http.delete('/api/playlists/:id/tracks/:pos', guard(({ params }) => { const p = findPlaylist(params); const pos = Number(params.pos); if (!p || pos >= p.trackIds.length) return notFound(); p.trackIds.splice(pos, 1); return noContent() })),
+]
+
 export const handlers = [
   http.post('/api/auth/login', async ({ request }) => {
     const body = (await request.json()) as { username?: string; password?: string }
@@ -107,4 +184,5 @@ export const handlers = [
       headers: { ...headers, 'Content-Range': `bytes ${start}-${end}/${data.length}` },
     })
   }),
+  ...catalogHandlers,
 ]
