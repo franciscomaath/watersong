@@ -1,39 +1,71 @@
 # Watersong
 
-Web player de músicas da biblioteca local, com a experiência dos streamings. Escopo e tarefas: [`SPEC.md`](SPEC.md).
+Web player de músicas da biblioteca local, com a experiência dos streamings. Escopo e tarefas: [`SPEC.md`](SPEC.md). Contrato da API: [`docs/api-contract.md`](docs/api-contract.md).
 
-> README completo (pasta raiz, usuários, Tailscale) entra na Tarefa 10. Por enquanto, o essencial para desenvolver:
+## Como subir (uso normal)
 
-## Requisitos
-- JDK 21, Node 22+, Docker
+Requisitos: Docker Desktop ligado.
+
+1. **Configure** (uma vez): copie `.env.example` para `.env` e preencha:
+   - `WATERSONG_LIBRARY_ROOT`: a pasta de músicas do PC, com barras `/` (ex.: `D:/Musicas`). Ela é montada **só leitura**: o Watersong nunca altera seus arquivos.
+   - `WATERSONG_USERS_0_*` e `WATERSONG_USERS_1_*`: usuário, senha e nome de exibição dos 2 perfis. A senha fica só no `.env`, que não vai para o git. Mudou a senha? Basta reiniciar a API.
+   - `WATERSONG_SECURE_COOKIE=true` se for acessar pelo Tailscale (HTTPS).
+2. **Suba tudo:**
+   ```bash
+   docker compose up -d --build
+   ```
+   Abra <http://localhost:8090> (porta em `WEB_PORT`).
+3. **Leia a biblioteca:** faça login e toque em "Ler biblioteca", na tela Biblioteca. A primeira leitura de uma biblioteca grande leva alguns minutos; as próximas só processam arquivos novos ou alterados.
+
+Atualizar depois de um `git pull`: `docker compose up -d --build`. Os dados (banco e capas) ficam nos volumes `db-data` e `covers`.
+
+## Acesso pelo celular (Tailscale)
+
+O PWA e o áudio em segundo plano exigem HTTPS. O Tailscale resolve isso sem abrir portas no roteador.
+
+1. No PC: instale o Tailscale (`winget install Tailscale.Tailscale`) e faça login.
+2. No [painel do Tailscale](https://login.tailscale.com/admin/dns): ative **MagicDNS** e **HTTPS Certificates**.
+3. No PC, com o Watersong rodando:
+   ```bash
+   tailscale serve --bg 8090
+   ```
+   O comando mostra o endereço, no formato `https://<nome-do-pc>.<sua-tailnet>.ts.net`.
+4. No celular: instale o app do Tailscale e entre na mesma conta.
+5. Abra o endereço no navegador e instale:
+   - **iPhone (Safari):** Compartilhar → **Adicionar à Tela de Início**.
+   - **Android (Chrome):** menu → **Instalar app**.
+6. Abra sempre pelo ícone: assim ele roda como app, com controles na tela de bloqueio.
+
+O PC precisa estar ligado e com o Docker rodando. Para parar de expor: `tailscale serve reset`.
 
 ## Desenvolvimento
+
+Requisitos: JDK 21, Node 22+, Docker.
+
 ```bash
-cp .env.example .env                  # ajuste se precisar
-docker compose up -d db               # Postgres em localhost:5433
-cd apps/api && ./mvnw spring-boot:run # API em :8080 (Flyway aplica as migrações)
-cd apps/web && npm install && npm run dev
+docker compose up -d db                         # Postgres em localhost:5433
+cd apps/api && ./mvnw spring-boot:run           # API em :8080 (Flyway aplica as migrações)
+cd apps/web && npm install && npm run dev       # web em :5173, proxy /api → :8080
 ```
 
-Testes da API (usam Testcontainers, precisam do Docker ligado): `cd apps/api && ./mvnw test`.
+Ao rodar a API fora do Docker, passe as variáveis `WATERSONG_*` no ambiente (o Spring não lê o `.env`).
 
-## Teste do iOS (Tarefa 2)
+- Testes da API (Testcontainers, precisam do Docker): `cd apps/api && ./mvnw test`
+- Build e lint do web: `cd apps/web && npm run build && npm run lint`
+- Mocks do web sem API: `VITE_MOCK=true npm run dev`
+- Testes de contrato e e2e (Playwright): pasta `tests/`, mantida pelo QA
+- Biblioteca de teste (12 faixas MP3/FLAC): `tests/fixtures/library`, gerada por `node tests/fixtures/generate.mjs` (ver [`tests/fixtures/README.md`](tests/fixtures/README.md))
 
-O PWA e o `<audio>` em segundo plano exigem HTTPS no iPhone. Passo a passo com Tailscale:
+Fluxo de branches e regras do código: [`CLAUDE.md`](CLAUDE.md).
 
-> A página de teste é anterior ao login: rode-a a partir da tag `ios-test` (`git worktree add ../watersong-ios ios-test`), não de `main`.
+## Teste do iPhone (Tarefa 2)
 
-1. Instale o Tailscale no PC (`winget install Tailscale.Tailscale`) e faça login. No admin console, ative **MagicDNS** e **HTTPS Certificates**. Instale o app no iPhone, na mesma tailnet.
-2. Suba tudo com o perfil `dev` (ele insere ~10 faixas MP3/FLAC da biblioteca e expõe `/api/dev/tracks`):
-   ```bash
-   docker compose up -d db
-   WATERSONG_LIBRARY_ROOT=/caminho/da/biblioteca ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev   # em apps/api
-   npm run dev                                                                                          # em apps/web
-   ```
-3. `tailscale serve --bg 5173`. No Safari do iPhone, abra `https://<pc>.<tailnet>.ts.net` → Compartilhar → **Adicionar à Tela de Início** → abra pelo ícone.
-4. Valide:
+É o teste de risco do projeto: precisa de um iPhone de verdade.
+
+1. Suba o Watersong e configure o Tailscale como acima, com o app instalado pela Tela de Início.
+2. Valide:
    - toca um MP3 e um FLAC;
    - arrastar a barra de progresso funciona;
-   - com a tela bloqueada a música continua (teste também depois de ~5 min);
-   - os controles da tela de bloqueio funcionam (play/pause, próxima/anterior, avanço).
-5. Se algo falhar, pare e registre o sintoma no `SPEC.md` (a Tarefa 2 é o gate de risco do projeto).
+   - com a tela bloqueada a música continua, inclusive depois de ~5 min;
+   - os controles da tela de bloqueio funcionam (play/pause, próxima/anterior, avanço) e mostram a capa.
+3. Se algo falhar, registre o sintoma em `SPEC.md`.

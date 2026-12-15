@@ -1,4 +1,4 @@
-﻿services:
+services:
   db:
     image: postgres:17-alpine
     restart: unless-stopped
@@ -16,5 +16,41 @@
       timeout: 3s
       retries: 10
 
+  api:
+    build: ./apps/api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-watersong}
+      DATABASE_USER: ${POSTGRES_USER:-watersong}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-watersong}
+      # Dentro do container a biblioteca está sempre em /music (só leitura)
+      WATERSONG_LIBRARY_ROOT: /music
+      WATERSONG_COVER_CACHE: /cache/covers
+      WATERSONG_SECURE_COOKIE: ${WATERSONG_SECURE_COOKIE:-false}
+      WATERSONG_USERS_0_USERNAME: ${WATERSONG_USERS_0_USERNAME:-}
+      WATERSONG_USERS_0_PASSWORD: ${WATERSONG_USERS_0_PASSWORD:-}
+      WATERSONG_USERS_0_DISPLAY_NAME: ${WATERSONG_USERS_0_DISPLAY_NAME:-}
+      WATERSONG_USERS_1_USERNAME: ${WATERSONG_USERS_1_USERNAME:-}
+      WATERSONG_USERS_1_PASSWORD: ${WATERSONG_USERS_1_PASSWORD:-}
+      WATERSONG_USERS_1_DISPLAY_NAME: ${WATERSONG_USERS_1_DISPLAY_NAME:-}
+    volumes:
+      # Pasta de músicas do PC (caminho do host, definido no .env)
+      - ${WATERSONG_LIBRARY_ROOT:-./biblioteca}:/music:ro
+      - covers:/cache/covers
+    # Sem porta publicada: só o web (nginx) fala com a API
+
+  web:
+    build: ./apps/web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      # Única porta do app. O Tailscale aponta para ela (tailscale serve --bg 8090)
+      - "${WEB_PORT:-8090}:80"
+
 volumes:
   db-data:
+  covers:

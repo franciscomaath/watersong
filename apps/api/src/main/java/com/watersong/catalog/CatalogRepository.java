@@ -1,0 +1,233 @@
+package com.watersong.catalog;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.Collection;
+import java.util.List;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/**
+ * Consultas de leitura do catálogo (artistas, álbuns, faixas, busca). Só lê; quem grava
+ * essas tabelas é o {@code library}. O campo {@code favorite} vem de um EXISTS em
+ * {@code favorites} (tabela do módulo playlists), só para leitura.
+ */
+@Repository
+class CatalogRepository {
+
+    private static final String TRACK_SELECT = """
+            SELECT t.id, t.title, ar.id AS artist_id, ar.name AS artist_name, al.id AS album_id,
+                   al.title AS album_title, t.track_no, t.disc_no, t.duration_ms, t.genre, t.year, t.format,
+                   t.bitrate, t.sample_rate, t.bit_depth, (al.cover_path IS NOT NULL) AS has_cover,
+                   EXISTS (SELECT 1 FROM favorites f WHERE f.user_id = :user AND f.track_id = t.id) AS favorite
+            FROM tracks t
+            JOIN artists ar ON ar.id = t.artist_id
+            JOIN albums al ON al.id = t.album_id
+            """;
+
+    private static final String ALBUM_SELECT = """
+            SELECT al.id, al.title, aa.id AS artist_id, aa.name AS artist_name, al.year,
+                   count(t.id) AS track_count, coalesce(sum(t.duration_ms), 0) AS duration_ms,
+                   (al.cover_path IS NOT NULL) AS has_cover, max(t.mtime) AS last_added
+            FROM albums al
+            JOIN artists aa ON aa.id = al.album_artist_id
+            JOIN tracks t ON t.album_id = al.id
+            """;
+
+    private static final String ALBUM_GROUP = " GROUP BY al.id, aa.id ";
+
+    private static final String ARTIST_SELECT = """
+            SELECT a.id, a.name,
+                   (SELECT count(*) FROM albums al WHERE al.album_artist_id = a.id
+                      AND EXISTS (SELECT 1 FROM tracks t WHERE t.album_id = al.id)) AS album_count,
+                   (SELECT count(*) FROM tracks t WHERE t.artist_id = a.id) AS track_count,
+                   cover.id AS cover_album
+            FROM artists a
+            LEFT JOIN LATERAL (
+                SELECT al.id FROM albums al
+                WHERE al.cover_path IS NOT NULL
+                  AND (al.album_artist_id = a.id
+                       OR EXISTS (SELECT 1 FROM tracks t WHERE t.album_id = al.id AND t.artist_id = a.id))
+                ORDER BY al.year DESC NULLS LAST, al.id DESC LIMIT 1
+            ) cover ON true
+            """;
+
+    private static final String ARTIST_NOT_EMPTY = """
+            (EXISTS (SELECT 1 FROM tracks t WHERE t.artist_id = a.id)
+             OR EXISTS (SELECT 1 FROM albums al WHERE al.album_artist_id = a.id
+                        AND EXISTS (SELECT 1 FROM tracks t WHERE t.album_id = al.id)))
+            """;
+
+    private static final RowMapper<TrackDto> TRACK_MAPPER = (rs, n) -> new TrackDto(
+            rs.getLong("id"), rs.getString("title"),
+            new ArtistRef(rs.getLong("artist_id"), rs.getString("artist_name")),
+            new AlbumRef(rs.getLong("album_id"), rs.getString("album_title")),
+            integer(rs, "track_no"), integer(rs, "disc_no"), rs.getLong("duration_ms"),
+            rs.getString("genre"), integer(rs, "year"), rs.getString("format"),
+            integer(rs, "bitrate"), integer(rs, "sample_rate"), integer(rs, "bit_depth"),
+            coverUrl(rs.getBoolean("has_cover"), rs.getLong("album_id")),
+            "/api/stream/" + rs.getLong("id"), rs.getBoolean("favorite"));
+
+    private static final RowMapper<AlbumSummaryDto> ALBUM_MAPPER = (rs, n) -> new AlbumSummaryDto(
+            rs.getLong("id"), rs.getString("title"),
+            new ArtistRef(rs.getLong("artist_id"), rs.getString("artist_name")),
+            integer(rs, "year"), rs.getInt("track_count"), rs.getLong("duration_ms"),
+            coverUrl(rs.getBoolean("has_cover"), rs.getLong("id")));
+
+    private static final RowMapper<ArtistSummaryDto> ARTIST_MAPPER = (rs, n) -> {
+        Long coverAlbum = rs.getObject("cover_album", Long.class);
+        return new ArtistSummaryDto(rs.getLong("id"), rs.getString("name"), rs.getInt("album_count"),
+                rs.getInt("track_count"), coverAlbum == null ? null : "/api/covers/" + coverAlbum);
+    };
+
+    private final JdbcClient jdbc;
+
+    CatalogRepository(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    // ---- artistas
+
+    PageDto<ArtistSummaryDto> artists(int page, int size) {
+        long total = jdbc.sql("SELECT count(*) FROM artists a WHERE " + ARTIST_NOT_EMPTY)
+                .query(Long.class).single();
+        List<ArtistSummaryDto> items = jdbc.sql(ARTIST_SELECT + " WHERE " + ARTIST_NOT_EMPTY
+                        + " ORDER BY a.sort_name, a.id LIMIT :limit OFFSET :offset")
+                .param("limit", size).param("offset", (long) page * size)
+                .query(ARTIST_MAPPER).list();
+        return new PageDto<>(items, page, size, total);
+    }
+
+    java.util.Optional<ArtistSummaryDto> artist(long id) {
+        return jdbc.sql(ARTIST_SELECT + " WHERE a.id = :id").param("id", id).query(ARTIST_MAPPER).optional();
+    }
+
+    List<AlbumSummaryDto> albumsOfArtist(long artistId) {
+        return jdbc.sql(ALBUM_SELECT + " WHERE al.album_artist_id = :a" + ALBUM_GROUP
+                        + " ORDER BY al.year DESC NULLS LAST, ws_normalize(al.title), al.id")
+                .param("a", artistId).query(ALBUM_MAPPER).list();
+    }
+
+    List<TrackDto> tracksOfArtist(long userId, long artistId) {
+        return jdbc.sql(TRACK_SELECT + " WHERE t.artist_id = :a ORDER BY t.year DESC NULLS LAST, al.id, "
+                        + "coalesce(t.disc_no, 1), coalesce(t.track_no, 0), t.id")
+                .param("user", userId).param("a", artistId).query(TRACK_MAPPER).list();
+    }
+
+    // ---- álbuns
+
+    PageDto<AlbumSummaryDto> albums(int page, int size, String sort) {
+        long total = jdbc.sql("SELECT count(DISTINCT album_id) FROM tracks").query(Long.class).single();
+        String order = switch (sort) {
+            case "year" -> "al.year DESC NULLS LAST, ws_normalize(al.title), al.id";
+            case "recent" -> "max(t.mtime) DESC, al.id DESC";
+            default -> "ws_normalize(al.title), al.id";
+        };
+        List<AlbumSummaryDto> items = jdbc.sql(ALBUM_SELECT + ALBUM_GROUP + " ORDER BY " + order
+                        + " LIMIT :limit OFFSET :offset")
+                .param("limit", size).param("offset", (long) page * size)
+                .query(ALBUM_MAPPER).list();
+        return new PageDto<>(items, page, size, total);
+    }
+
+    java.util.Optional<AlbumSummaryDto> album(long id) {
+        return jdbc.sql(ALBUM_SELECT + " WHERE al.id = :id" + ALBUM_GROUP).param("id", id)
+                .query(ALBUM_MAPPER).optional();
+    }
+
+    List<TrackDto> tracksOfAlbum(long userId, long albumId) {
+        return jdbc.sql(TRACK_SELECT + " WHERE t.album_id = :a ORDER BY coalesce(t.disc_no, 1), "
+                        + "coalesce(t.track_no, 0), ws_normalize(t.title), t.id")
+                .param("user", userId).param("a", albumId).query(TRACK_MAPPER).list();
+    }
+
+    // ---- faixas
+
+    PageDto<TrackDto> tracks(long userId, int page, int size, String sort) {
+        long total = jdbc.sql("SELECT count(*) FROM tracks").query(Long.class).single();
+        String order = switch (sort) {
+            case "artist" -> "ws_normalize(ar.name), ws_normalize(al.title), coalesce(t.disc_no, 1), "
+                    + "coalesce(t.track_no, 0), t.id";
+            case "recent" -> "t.mtime DESC, t.id DESC";
+            default -> "ws_normalize(t.title), t.id";
+        };
+        List<TrackDto> items = jdbc.sql(TRACK_SELECT + " ORDER BY " + order + " LIMIT :limit OFFSET :offset")
+                .param("user", userId).param("limit", size).param("offset", (long) page * size)
+                .query(TRACK_MAPPER).list();
+        return new PageDto<>(items, page, size, total);
+    }
+
+    List<TrackDto> tracksByIds(long userId, Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql(TRACK_SELECT + " WHERE t.id IN (:ids)")
+                .param("user", userId).param("ids", ids).query(TRACK_MAPPER).list();
+    }
+
+    List<Long> existingTrackIds(Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("SELECT id FROM tracks WHERE id IN (:ids)").param("ids", ids).query(Long.class).list();
+    }
+
+    // ---- busca
+
+    /** Casa por trigrama (erro de digitação), por prefixo da frase ou de uma palavra. */
+    private static final String MATCH = "(%1$s %% :q OR %1$s LIKE :prefix ESCAPE '\\' OR %1$s LIKE :wordPrefix ESCAPE '\\')";
+    private static final String SCORE = """
+            greatest(similarity(%1$s, :q),
+                     CASE WHEN %1$s = :q THEN 1.0
+                          WHEN %1$s LIKE :prefix ESCAPE '\\' THEN 0.9
+                          WHEN %1$s LIKE :wordPrefix ESCAPE '\\' THEN 0.8
+                          ELSE 0 END)
+            """;
+
+    List<ArtistSummaryDto> searchArtists(String q, int limit) {
+        return search(ARTIST_SELECT + " WHERE " + MATCH.formatted("a.name_normalized")
+                + " ORDER BY " + SCORE.formatted("a.name_normalized") + " DESC, a.sort_name, a.id LIMIT :limit",
+                q, limit, -1, ARTIST_MAPPER);
+    }
+
+    List<AlbumSummaryDto> searchAlbums(String q, int limit) {
+        String title = "ws_normalize(al.title)";
+        return search(ALBUM_SELECT + " WHERE " + MATCH.formatted(title) + ALBUM_GROUP
+                + " ORDER BY " + SCORE.formatted(title) + " DESC, " + title + ", al.id LIMIT :limit",
+                q, limit, -1, ALBUM_MAPPER);
+    }
+
+    List<TrackDto> searchTracks(long userId, String q, int limit) {
+        String title = "ws_normalize(t.title)";
+        return search(TRACK_SELECT + " WHERE " + MATCH.formatted(title)
+                + " ORDER BY " + SCORE.formatted(title) + " DESC, " + title + ", t.id LIMIT :limit",
+                q, limit, userId, TRACK_MAPPER);
+    }
+
+    private <T> List<T> search(String sql, String normalizedQuery, int limit, long userId, RowMapper<T> mapper) {
+        String escaped = normalizedQuery.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+        JdbcClient.StatementSpec spec = jdbc.sql(sql)
+                .param("q", normalizedQuery)
+                .param("prefix", escaped + "%")
+                .param("wordPrefix", "% " + escaped + "%")
+                .param("limit", limit);
+        if (userId >= 0) {
+            spec = spec.param("user", userId);
+        }
+        return spec.query(mapper).list();
+    }
+
+    String normalize(String text) {
+        return jdbc.sql("SELECT ws_normalize(:t)").param("t", text).query(String.class).single();
+    }
+
+    private static Integer integer(ResultSet rs, String column) throws SQLException {
+        int value = rs.getInt(column);
+        return rs.wasNull() ? null : value;
+    }
+
+    private static String coverUrl(boolean hasCover, long albumId) {
+        return hasCover ? "/api/covers/" + albumId : null;
+    }
+}

@@ -15,7 +15,7 @@ Endpoints fora do `SPEC.md` não entram no MVP.
 | Sem sessão | `401` com corpo de erro (nunca redirect 302 para página de login). |
 | CSRF | Desligado (uso pessoal, cookie `SameSite=Lax`, mutações só com `Content-Type: application/json`, exceto as sem corpo). |
 | Recurso de outro usuário | `404` (não revela que existe). |
-| Paginação | `?page=0&size=50` (page começa em 0, `size` máx. 200). Resposta paginada: `{ "items": [...], "page": 0, "size": 50, "total": 123 }`. |
+| Paginação | `?page=0&size=50` (page começa em 0; `size` acima de 200 vira 200; `page < 0` ou `size < 1` → 400). Resposta paginada: `{ "items": [...], "page": 0, "size": 50, "total": 123 }`. |
 | IDs | `number` (bigint). |
 
 ### Formato de erro (ProblemDetail, RFC 9457)
@@ -61,7 +61,8 @@ Endpoints fora do `SPEC.md` não entram no MVP.
   "favorite": true
 }
 ```
-- `bitrate` em kbps; `sampleRate` em Hz; `bitDepth` é `null` em formatos com perda (MP3).
+- `bitrate` em kbps, lido do cabeçalho (preenchido também em FLAC); `sampleRate` em Hz; `bitDepth` é `null` em formatos com perda (MP3).
+- `durationMs` vem do cabeçalho do arquivo (pode diferir alguns ms do nominal).
 - `coverUrl` é `null` se o álbum não tem capa. O front acrescenta `?size=`.
 - `favorite` é do **usuário logado**.
 - Selo de qualidade no "Agora tocando": o front monta (`FLAC · 24 bit`, `MP3 · 320 kbps`).
