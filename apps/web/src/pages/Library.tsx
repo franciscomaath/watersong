@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
 import { useAlbums, useArtists, usePlaylistActions, usePlaylists } from '../api/queries'
 import { AlbumCard, ArtistCard, grid, PlaylistCard } from '../components/Cards'
-import { HeartIcon } from '../components/Icons'
+import { Icon } from '../components/Icons'
+import { TLink } from '../components/TLink'
 import { Status } from '../components/PageHeader'
 
 type Chip = 'playlists' | 'albums' | 'artists'
@@ -19,7 +19,7 @@ function Playlists() {
         <button type="submit" disabled={create.isPending} className="h-11 rounded-full bg-water px-4 font-semibold text-on-water">Criar</button>
       </form>
       {create.isError && <p role="alert" className="mb-2 text-red-400">Não foi possível criar (nome vazio ou longo demais).</p>}
-      <Link to="/favorites" className="mb-4 flex min-h-14 items-center gap-3 rounded-lg bg-raised px-3 font-medium"><HeartIcon className="text-accent" />Favoritos</Link>
+      <TLink to="/favorites" className="mb-4 flex min-h-14 items-center gap-3 rounded-lg bg-raised px-3 font-bold hover:bg-hover"><Icon name="heart" className="text-[var(--heart)]" />Favoritos</TLink>
       <Status query={playlists}>
         {playlists.data?.length === 0 ? <p className="text-muted">Nenhuma playlist ainda.</p> : <div className={grid}>{playlists.data?.map((p) => <PlaylistCard key={p.id} playlist={p} />)}</div>}
       </Status>
@@ -38,11 +38,11 @@ function Artists() {
 export default function Library() {
   const [chip, setChip] = useState<Chip>('playlists')
   return (
-    <div className="flex flex-col gap-4 p-4 desk:p-6">
-      <h1 className="text-2xl font-bold">Biblioteca</h1>
+    <div className="flex flex-col gap-4 px-4 pb-8 desk:px-6">
+      <h1 className="text-3xl font-extrabold tracking-tight">Sua biblioteca</h1>
       <div className="flex gap-2" role="group" aria-label="Filtrar biblioteca">
         {CHIPS.map(([k, label]) => (
-          <button key={k} type="button" aria-pressed={chip === k} onClick={() => setChip(k)} className={`h-11 rounded-full px-4 font-medium ${chip === k ? 'bg-water text-on-water' : 'bg-raised'}`}>{label}</button>
+          <button key={k} type="button" aria-pressed={chip === k} onClick={() => setChip(k)} className={`h-11 rounded-full px-4 font-semibold transition-colors ${chip === k ? 'bg-fg text-ink' : 'bg-raised hover:bg-hover'}`}>{label}</button>
         ))}
       </div>
       {chip === 'playlists' && <Playlists />}

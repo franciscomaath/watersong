@@ -1,8 +1,9 @@
-import { Link } from 'react-router'
-import { useAlbums, usePlaylists, useRecentPlays, useMe } from '../api/queries'
-import { AlbumCard, grid, PlaylistCard } from '../components/Cards'
+import { useMe, useAlbums, useArtists, usePlaylists, useRecentPlays, useFavorites } from '../api/queries'
+import { AlbumCard, ArtistCard, PlaylistCard } from '../components/Cards'
 import { Cover } from '../components/Cover'
-import { PlayIcon } from '../components/Icons'
+import { Icon } from '../components/Icons'
+import { TLink } from '../components/TLink'
+import { useCoverPalette } from '../lib/palette'
 import { usePlayer } from '../player/store'
 
 function greeting() {
@@ -10,46 +11,56 @@ function greeting() {
   return h < 5 ? 'Boa madrugada' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'
 }
 
+const H2 = ({ children, id }: { children: string; id: string }) => <h2 id={id} className="mb-3 text-xl font-extrabold tracking-tight">{children}</h2>
+
 export default function Home() {
   const { data: me } = useMe()
   const recent = useRecentPlays(20)
   const albums = useAlbums('recent', 12)
+  const artists = useArtists()
   const playlists = usePlaylists()
+  const favs = useFavorites()
   const playQueue = usePlayer((s) => s.playQueue)
   const tracks = recent.data?.map((r) => r.track) ?? []
   const hero = tracks[0]
+  const [h1, h2] = useCoverPalette(hero?.coverUrl ?? null)
 
   return (
-    <div className="flex flex-col gap-8 p-4 desk:p-6">
-      <header className="flex flex-col gap-3">
-        <h1 className="text-2xl font-bold">{greeting()}{me ? `, ${me.displayName}` : ''}</h1>
-        <Link to="/search" className="flex h-12 items-center rounded-full bg-raised px-4 text-muted">Buscar músicas, álbuns, artistas</Link>
+    <div className="flex flex-col gap-9 px-4 pb-8 desk:px-6">
+      <header className="rise">
+        <p className="text-sm text-muted">{greeting()}</p>
+        <h1 className="text-3xl font-extrabold tracking-tight desk:text-4xl">{me?.displayName ?? ''}</h1>
       </header>
 
       {hero && (
         <section aria-labelledby="continue-h">
-          <h2 id="continue-h" className="mb-2 text-lg font-semibold">Continuar ouvindo</h2>
-          <button type="button" onClick={() => playQueue(tracks, 0, 'queue')} className="flex w-full items-center gap-4 rounded-2xl bg-gradient-to-br from-water/30 to-raised p-3 text-left">
-            <Cover coverUrl={hero.coverUrl} size={300} className="h-24 w-24 shrink-0 rounded-xl" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-xl font-bold">{hero.title}</span>
-              <span className="block truncate text-muted">{hero.artist.name} · {hero.album.title}</span>
-            </span>
-            <span aria-hidden="true" className="flex h-12 w-12 items-center justify-center rounded-full bg-water text-on-water"><PlayIcon /></span>
-          </button>
+          <H2 id="continue-h">Continuar ouvindo</H2>
+          <div className="relative overflow-hidden rounded-2xl" style={{ '--h1': h1, '--h2': h2, background: 'linear-gradient(120deg, color-mix(in srgb, var(--h1) 70%, var(--s2)), var(--s2))' } as React.CSSProperties}>
+            <div className="hero-glow" aria-hidden="true" />
+            <button type="button" aria-label={`Continuar ouvindo: tocar ${hero.title}`} onClick={() => playQueue(tracks, 0, 'queue')} className="relative flex w-full items-center gap-5 p-4 text-left desk:p-6">
+              <Cover hero coverUrl={hero.coverUrl} size={300} className="h-24 w-24 rounded-xl shadow-2xl desk:h-40 desk:w-40" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-2xl font-extrabold tracking-tight desk:text-4xl">{hero.title}</span>
+                <span className="block truncate text-muted">{hero.artist.name} · {hero.album.title}</span>
+              </span>
+              <span aria-hidden="true" className="play-big shrink-0 bg-water text-on-water"><Icon name="play" /></span>
+            </button>
+          </div>
         </section>
       )}
 
-      {tracks.length > 1 && (
-        <section aria-labelledby="recent-h">
-          <h2 id="recent-h" className="mb-2 text-lg font-semibold">Tocados recentemente</h2>
-          <ul className="grid grid-cols-3 gap-3 desk:grid-cols-6">
-            {tracks.slice(0, 6).map((t, i) => (
-              <li key={t.id} className="min-w-0">
-                <button type="button" className="block w-full text-left" onClick={() => playQueue(tracks, i, 'queue')}>
-                  <Cover coverUrl={t.coverUrl} size={300} className="w-full rounded-lg" />
-                  <span className="mt-1 block truncate text-sm font-medium">{t.title}</span>
-                  <span className="block truncate text-xs text-muted">{t.artist.name}</span>
+      {(favs.data?.length || tracks.length > 1) && (
+        <section aria-label="Acesso rápido">
+          <ul className="grid grid-cols-1 gap-2.5 min-[600px]:grid-cols-2 desk:grid-cols-3">
+            <li>
+              <TLink to="/favorites" className="flex min-h-14 items-center gap-3 overflow-hidden rounded-lg bg-raised pr-3 font-bold hover:bg-hover">
+                <span className="flex h-14 w-14 items-center justify-center bg-gradient-to-br from-[var(--heart)] to-[var(--acc)] text-white"><Icon name="heart" /></span>Favoritos
+              </TLink>
+            </li>
+            {tracks.slice(1, 6).map((t, i) => (
+              <li key={t.id}>
+                <button type="button" onClick={() => playQueue(tracks, i + 1, 'queue')} className="flex min-h-14 w-full items-center gap-3 overflow-hidden rounded-lg bg-raised pr-3 text-left font-bold hover:bg-hover">
+                  <Cover coverUrl={t.coverUrl} size={96} className="h-14 w-14" /><span className="truncate">{t.title}</span>
                 </button>
               </li>
             ))}
@@ -57,19 +68,27 @@ export default function Home() {
         </section>
       )}
 
-      {playlists.data && playlists.data.length > 0 && (
-        <section aria-labelledby="pl-h">
-          <h2 id="pl-h" className="mb-2 text-lg font-semibold">Suas playlists</h2>
-          <div className={grid}>{playlists.data.slice(0, 6).map((p) => <PlaylistCard key={p.id} playlist={p} />)}</div>
+      {albums.data && albums.data.items.length > 0 && (
+        <section aria-labelledby="al-h">
+          <H2 id="al-h">Adicionados recentemente</H2>
+          <div className="row">{albums.data.items.map((a) => <AlbumCard key={a.id} album={a} />)}</div>
         </section>
       )}
 
-      {albums.data && albums.data.items.length > 0 && (
-        <section aria-labelledby="al-h">
-          <h2 id="al-h" className="mb-2 text-lg font-semibold">Adicionados recentemente</h2>
-          <div className={grid}>{albums.data.items.map((a) => <AlbumCard key={a.id} album={a} />)}</div>
+      {playlists.data && playlists.data.length > 0 && (
+        <section aria-labelledby="pl-h">
+          <H2 id="pl-h">Suas playlists</H2>
+          <div className="row">{playlists.data.slice(0, 12).map((p) => <PlaylistCard key={p.id} playlist={p} />)}</div>
         </section>
       )}
+
+      {artists.data && artists.data.items.length > 0 && (
+        <section aria-labelledby="ar-h">
+          <H2 id="ar-h">Artistas</H2>
+          <div className="row">{artists.data.items.slice(0, 12).map((a) => <ArtistCard key={a.id} artist={a} />)}</div>
+        </section>
+      )}
+
       {albums.isSuccess && albums.data.items.length === 0 && <p className="text-muted">A biblioteca está vazia. Rode o scan na API.</p>}
       {albums.isError && <p role="alert" className="text-red-400">Não foi possível carregar a biblioteca.</p>}
     </div>
