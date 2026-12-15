@@ -22,3 +22,16 @@ Web player de músicas da biblioteca local. Escopo e tarefas: ver `SPEC.md`.
 - UI: alvos de toque ≥ 44px, contraste ≥ 4.5:1, `aria-label` em botões só com ícone.
 - Mudança de schema sempre por migração Flyway nova (nunca editar uma migração já aplicada).
 - Commits: Conventional Commits (`feat:`, `fix:`, `chore:`…), um por tarefa do SPEC.
+- Contrato da API: `docs/api-contract.md`. Mudança de contrato passa pelo Tech Lead antes.
+
+## Branches e pastas (um agente por worktree)
+| Branch | Pasta | Dono | Escopo |
+|---|---|---|---|
+| `main` | `workspace/watersong` | Tech Lead | `SPEC.md`, `CLAUDE.md`, `README.md`, `docs/`, compose final, merges |
+| `feat/api` | `workspace/watersong-api` | Dev Back | `apps/api`, migrações, serviço `db` do compose |
+| `feat/web` | `workspace/watersong-web` | Dev Front | `apps/web` |
+| `test/qa` | `workspace/watersong-qa` | QA | `tests/` (fixtures, plano, e2e) |
+
+- Ninguém edita fora do seu escopo nem faz `git checkout` de outra branch na sua pasta.
+- Para pegar o que já entrou: `git merge main` na sua branch.
+- O Tech Lead faz merge em `main` em lotes pequenos, só com build e testes verdes.

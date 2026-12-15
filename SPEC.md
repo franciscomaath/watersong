@@ -104,7 +104,7 @@ Os protótipos estão no canvas "Watersong — protótipos do MVP" (claude.ai). 
 
 ## Tarefas (em ordem)
 - [x] 1. Esqueleto do monorepo: `apps/api`, `apps/web`, `docker-compose.yml` com Postgres, migrações (Flyway) com as tabelas acima e as extensões `pg_trgm` e `unaccent`.
-- [ ] 2. **Teste do iOS primeiro:** endpoint de stream com Range + página mínima com `<audio>` e Media Session. Validar no iPhone, como PWA instalado, que a música continua com a tela bloqueada e que os controles da tela de bloqueio funcionam. Se falhar, parar e registrar.
+- [ ] 2. **Teste do iOS primeiro:** endpoint de stream com Range + página mínima com `<audio>` e Media Session. Validar no iPhone, como PWA instalado, que a música continua com a tela bloqueada e que os controles da tela de bloqueio funcionam. Se falhar, parar e registrar. *(Código pronto: stream com Range e página de teste. Falta a validação no iPhone, feita pelo Francisco.)*
 - [ ] 3. Módulo `users`: 2 usuários criados por configuração/seed, login por sessão com cookie httpOnly e todas as rotas `/api/**` protegidas (inclusive o stream).
 - [ ] 4. Módulo `library`: scanner da pasta raiz, leitura incremental, tags e capas com miniaturas em cache.
 - [ ] 5. Módulo `catalog`: endpoints de navegação e busca (trigram + unaccent).
@@ -123,10 +123,17 @@ Os protótipos estão no canvas "Watersong — protótipos do MVP" (claude.ai). 
 - Sem login, `/api/stream/*` retorna 401.
 - Testes do back-end passando (scanner, busca, Range, auth). `docker compose up` sobe tudo do zero.
 
+## Contrato da API
+Rotas, JSON e códigos de erro: [`docs/api-contract.md`](docs/api-contract.md). Referência visual: `docs/prototipo.html`.
+
+## Decisões tomadas (antes dúvidas)
+- **Tema:** escuro por padrão, com alternância para claro.
+- **Fonte:** Figtree.
+- **Card de destaque do início no MVP:** "Continuar ouvindo" (última faixa tocada). A Rádio entra na v0.2.
+- **HTTPS no celular:** `tailscale serve` (certificado da própria tailnet).
+- **Sessão:** 30 dias, persistida no Postgres (Spring Session JDBC), para não deslogar quando o PC reinicia.
+
 ## Dúvidas em aberto
-- **Tema:** escuro (A/B) e claro (C) se misturam. Definir o padrão, e se haverá alternância entre os dois.
-- **Fonte:** uma família só (protótipos usaram Figtree, Inter e Sora/DM Sans).
-- **Card de destaque do início no MVP:** a Rádio infinita só chega na v0.2. Definir o que ele mostra até lá (ex.: "Continuar ouvindo").
-- **HTTPS no celular:** o PWA e o service worker exigem contexto seguro. Usar `tailscale serve` ou outra solução?
 - **Regra de "pulou":** limite de tempo (ex.: < 30 s) para classificar um play como skip na v0.2.
 - **Tamanho e formato predominante da biblioteca:** ainda não medidos (influenciam a migração para a nuvem).
+- **Arquivos apagados do disco:** no MVP ficam no banco (o stream dá 404). Remover ou esconder depois do MVP, cuidando de plays e favoritos que apontam para eles.
