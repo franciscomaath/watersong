@@ -7,7 +7,7 @@ import { useGo } from './useGo'
 import { FavButton } from './TrackRow'
 
 /** Barra do player fixa no desktop (≥ 900px). */
-export function PlayerBar() {
+export function PlayerBar({ inert }: { inert?: boolean }) {
   const track = usePlayer(currentTrack)
   const playing = usePlayer((s) => s.playing)
   const volume = usePlayer((s) => s.volume)
@@ -18,7 +18,7 @@ export function PlayerBar() {
   const go = useGo()
 
   return (
-    <footer className="relative col-span-2 hidden h-[84px] items-center gap-4 px-2.5 desk:grid desk:grid-cols-[1fr_1.5fr_1fr]" aria-label="Player">
+    <footer inert={inert} className="relative col-span-2 hidden h-[84px] items-center gap-4 px-2.5 desk:grid desk:grid-cols-[1fr_1.5fr_1fr]" aria-label="Player">
       <div className="flex min-w-0 items-center gap-3">
         {track ? (
           <>
