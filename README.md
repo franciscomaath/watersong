@@ -53,7 +53,7 @@ Ao rodar a API fora do Docker, passe as variáveis `WATERSONG_*` no ambiente (o 
 - Testes da API (Testcontainers, precisam do Docker): `cd apps/api && ./mvnw test`
 - Build e lint do web: `cd apps/web && npm run build && npm run lint`
 - Mocks do web sem API: `VITE_MOCK=true npm run dev`
-- Testes de contrato e e2e (Playwright), mantidos pelo QA: o ambiente descartável e os comandos estão em "Como rodar", em [`tests/PLANO.md`](tests/PLANO.md). O mesmo arquivo traz o mapa de cada critério de pronto para o seu teste está em [`tests/PLANO.md`](tests/PLANO.md), e os bugs registrados ficam em `tests/bugs/`.
+- Testes de contrato e e2e (Playwright), mantidos pelo QA: o ambiente descartável e os comandos estão em "Como rodar", em [`tests/PLANO.md`](tests/PLANO.md). O mesmo arquivo liga cada critério de pronto ao seu teste, e os bugs registrados ficam em `tests/bugs/`.
 - Biblioteca de teste (12 faixas MP3/FLAC): `tests/fixtures/library`, gerada por `node tests/fixtures/generate.mjs` (ver [`tests/fixtures/README.md`](tests/fixtures/README.md))
 
 Fluxo de branches e regras do código: [`CLAUDE.md`](CLAUDE.md).
