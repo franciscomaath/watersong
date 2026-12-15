@@ -1,0 +1,1 @@
+Arquivo de texto: o scanner deve ignorar.
