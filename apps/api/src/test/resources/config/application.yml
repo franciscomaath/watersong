@@ -1,0 +1,8 @@
+watersong:
+  users:
+    - username: ana
+      password: senha-ana
+      display-name: Ana
+    - username: beto
+      password: senha-beto
+      display-name: Beto

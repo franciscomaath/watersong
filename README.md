@@ -21,6 +21,8 @@ Testes da API (usam Testcontainers, precisam do Docker ligado): `cd apps/api && 
 
 O PWA e o `<audio>` em segundo plano exigem HTTPS no iPhone. Passo a passo com Tailscale:
 
+> A página de teste é anterior ao login: rode-a a partir da tag `ios-test` (`git worktree add ../watersong-ios ios-test`), não de `main`.
+
 1. Instale o Tailscale no PC (`winget install Tailscale.Tailscale`) e faça login. No admin console, ative **MagicDNS** e **HTTPS Certificates**. Instale o app no iPhone, na mesma tailnet.
 2. Suba tudo com o perfil `dev` (ele insere ~10 faixas MP3/FLAC da biblioteca e expõe `/api/dev/tracks`):
    ```bash
