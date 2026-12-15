@@ -23,6 +23,7 @@ export default function NowPlaying() {
   const volume = usePlayer((s) => s.volume)
   const setVolume = usePlayer((s) => s.setVolume)
   const setQueueOpen = useUi((s) => s.setQueueOpen)
+  const queueOpen = useUi((s) => s.queueOpen)
   const [c1, c2, c3] = PALETTE
   const go = useGo()
   const navigate = useNavigate()
@@ -30,7 +31,7 @@ export default function NowPlaying() {
   const upcoming = order.slice(orderPos + 1, orderPos + 7).map((i) => queue[i]).filter(Boolean)
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !queueOpen && close()
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   })
@@ -53,7 +54,7 @@ export default function NowPlaying() {
               <div className="flex items-center gap-2">
                 <div className="min-w-0 flex-1">
                   <h1 className="line-clamp-2 break-words text-3xl font-extrabold tracking-tight desk:text-5xl">{track.title}</h1>
-                  <TLink to={`/artist/${track.artist.id}`} className="block truncate text-lg text-white/80 hover:underline">{track.artist.name}</TLink>
+                  <TLink to={`/artist/${track.artist.id}`} className="flex min-h-11 items-center truncate text-lg text-white/80 hover:underline">{track.artist.name}</TLink>
                 </div>
                 <FavButton track={track} />
                 <AddToPlaylistButton track={track} />
