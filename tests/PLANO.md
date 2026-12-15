@@ -3,11 +3,11 @@
 Referência: **Critérios de pronto** do `SPEC.md`, contrato `docs/api-contract.md` e o visual de `docs/prototipo.html`
 (o protótipo chegou; a comparação visual entra depois do passe visual do Dev Front. Fora do MVP: cores da capa no fundo, visualizador, letras. Hoje os testes usam as regras do SPEC: sem rolagem lateral, alvos ≥ 44px, tema claro/escuro).
 
-Última rodada (fechamento): **15/12/2026**, lote `main @ 0e69e8f`, banco zerado, em dois ambientes:
-- dev (API 8081 + Vite 5174): 114 passaram, 2 falharam (`tests/.work/final-dev-run.log`);
-- `docker compose` isolado (`-p wsqa`, nginx 8091): 113 passaram, 1 pulado (reinício da API), 2 falharam (`tests/.work/final-compose-run.log`);
-- back-end `./mvnw test`: 51 testes, 0 falhas (`tests/.work/final-mvn.log`).
-As 2 falhas são checagens suaves no `e2e/04-agora-tocando` (BUG-006 e BUG-007); o resto desses testes passa.
+Última rodada (fechamento): **15/12/2026**, lote `main @ 1a0f780`, banco zerado, em dois ambientes:
+- dev (API 8081 + Vite 5174): 114 passaram, 2 falharam (`tests/.work/close2-dev-run.log`);
+- `docker compose` isolado (`-p wsqa`, nginx 8091): 113 passaram, 1 pulado (reinício da API), 2 falharam (`tests/.work/close2-compose-run.log`);
+- back-end `./mvnw test` em 0e69e8f: 51 testes, 0 falhas (`tests/.work/final-mvn.log`; 420a780 só muda o web).
+As 2 falhas são a checagem suave do BUG-008 (nome longo sem "…") no `e2e/04-agora-tocando`; o resto desses testes passa.
 Legenda: ✅ passou · ❌ falhou (bug aberto) · ⚠️ manual pendente · ⏳ ainda não implementado.
 
 ## Como rodar
@@ -70,7 +70,7 @@ Senhas de teste: geradas em `tests/.env.qa` (fora do git). Backend: `cd apps/api
 | Fluxo vertical: login → álbum → tocar → seek (206) → pausar → próxima (play gravado) → busca `coreteza`/`joao` → favoritar → playlist (criar, abrir, apagar) → "Continuar ouvindo" → tema claro em todas as telas | `e2e/02-fluxo` | ✅ (BUG-003 corrigido; no celular o Agora tocando é uma camada sobre a tela) |
 | Botão "Ler biblioteca": 202, resumo "0 novas, 0 erros.", botão volta, catálogo sem duplicar; scan sem login → 401 | `e2e/03-scan` | ✅ (Início vazio não automatizado: exige banco sem faixas) |
 | PWA: manifest com tipo e campos certos | `e2e/01-shell` | ✅ |
-| Agora tocando: fundo `inert` (fora da árvore de acessibilidade do Chrome e do Tab), controles da camada, seek, Fila por cima toca a escolhida, fechar devolve o fundo, Fila pela barra no desktop | `e2e/04-agora-tocando` | ✅ (BUG-006: link do artista com 28px; BUG-007: Esc fecha as duas camadas) |
+| Agora tocando: fundo `inert` (fora da árvore de acessibilidade do Chrome e do Tab), controles da camada, seek, Fila por cima toca a escolhida, fechar devolve o fundo, Fila pela barra no desktop | `e2e/04-agora-tocando` | ✅ (BUG-006 e BUG-007 corrigidos; BUG-008: nome longo de artista sem "…") |
 | Comparação visual com `docs/prototipo.html` | a fazer | ⏳ depois do passe visual do Dev Front |
 
 ## 4. Manual
@@ -89,5 +89,6 @@ Senhas de teste: geradas em `tests/.env.qa` (fora do git). Backend: `cd apps/api
 | [BUG-003](bugs/BUG-003-dialog-sem-nome-acessivel.md) `<dialog>` sem nome acessível | Dev Front | ✅ corrigido, verificado em 0f2ffc6 |
 | [BUG-004](bugs/BUG-004-manifest-mime.md) `manifest.webmanifest` como `application/octet-stream` | Dev Front | ✅ corrigido, verificado em 0f2ffc6 |
 | [BUG-005](bugs/BUG-005-alvos-desktop-menores-que-44.md) alvos < 44px no desktop (avatar, barra de progresso, volume) | Dev Front | ✅ corrigido, verificado em 0e69e8f |
-| [BUG-006](bugs/BUG-006-link-artista-agora-tocando-28px.md) link do artista no Agora tocando com 28px | Dev Front | aberto |
-| [BUG-007](bugs/BUG-007-esc-fecha-fila-e-agora-tocando.md) Esc com a Fila aberta fecha também o Agora tocando | Dev Front | aberto |
+| [BUG-006](bugs/BUG-006-link-artista-agora-tocando-28px.md) link do artista no Agora tocando com 28px | Dev Front | ✅ corrigido, verificado em 1a0f780 |
+| [BUG-007](bugs/BUG-007-esc-fecha-fila-e-agora-tocando.md) Esc com a Fila aberta fecha também o Agora tocando | Dev Front | ✅ corrigido, verificado em 1a0f780 |
+| [BUG-008](bugs/BUG-008-artista-longo-sem-reticencias.md) nome longo de artista no Agora tocando cortado sem "…" | Dev Front | aberto |

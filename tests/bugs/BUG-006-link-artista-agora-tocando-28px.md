@@ -3,7 +3,7 @@
 - **Responsável:** Dev Front (`apps/web/src/pages/NowPlaying.tsx`, link abaixo do título)
 - **Severidade:** baixa. É o mesmo tipo de problema do BUG-005, agora na tela mais usada no celular. O SPEC pede "Alvos de toque ≥ 44px".
 - **Lote:** main @ 0e69e8f
-- **Status:** aberto
+- **Status:** corrigido e verificado em `main` @ 1a0f780 (dev e compose, 1366px e 390px, 2026-12-15)
 
 ## Passos
 1. `cd tests && node scripts/qa-env.mjs lote && node scripts/qa-env.mjs up`

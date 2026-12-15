@@ -150,7 +150,7 @@ test('fluxo vertical completo', async ({ page }, info) => {
     }, { message: 'favorito salvo na API' }).toContain(correnteza.id);
 
     await (await visible(page, 'link', 'Biblioteca')).click();
-    await page.getByRole('link', { name: 'Favoritos' }).click();
+    await page.getByRole('main').getByRole('link', { name: 'Favoritos' }).click(); // a lateral do desktop também lista Favoritos
     await expect(page.getByRole('heading', { level: 1, name: 'Favoritos' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^(\d+ )?Correnteza.*João Teste/ })).toBeVisible();
     await expectNoHorizontalScroll(page, 'favoritos');
@@ -169,7 +169,7 @@ test('fluxo vertical completo', async ({ page }, info) => {
     await dialog.getByRole('button', { name: 'Fechar' }).click();
 
     await (await visible(page, 'link', 'Biblioteca')).click();
-    await page.getByRole('link', { name: new RegExp(playlistName) }).click();
+    await page.getByRole('main').getByRole('link', { name: new RegExp(playlistName) }).click();
     await expect(page.getByRole('heading', { level: 1, name: playlistName })).toBeVisible();
     await expect(page.getByText('1 faixas')).toBeVisible();
     await expect(page.getByRole('button', { name: /^(\d+ )?Correnteza.*João Teste/ })).toBeVisible();
