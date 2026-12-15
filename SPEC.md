@@ -111,7 +111,7 @@ Os protótipos estão no canvas "Watersong — protótipos do MVP" (claude.ai). 
 - [x] 6. Módulos `playback` (gravar plays com `played_ms` e `source`) e `playlists` (favoritos e playlists).
 - [x] 7. Web, estrutura base: layout responsivo (barra lateral no desktop, abas no celular), player com Zustand e `<audio>`, mini player, barra do player no desktop e login.
 - [x] 8. Web, telas: Início, Busca, Biblioteca, Álbum, Artista, Playlist e Agora tocando.
-- [x] 9. PWA (manifest, ícones e service worker) e Media Session completa. *(Aprovada pelo QA. Pendente baixo: BUG-004, tipo do manifest no nginx.)*
+- [x] 9. PWA (manifest, ícones e service worker) e Media Session completa. *(Aprovada pelo QA. BUG-004 corrigido na main, aguardando reverificação do QA.)*
 - [x] 10. `docker compose up` sobe api + web + db. README com o passo a passo (pasta raiz, usuários, Tailscale).
 
 ## Critérios de pronto
