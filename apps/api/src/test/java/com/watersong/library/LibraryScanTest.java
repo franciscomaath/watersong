@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.watersong.support.Fixtures;
 import com.watersong.support.PostgresTestcontainer;
 import com.watersong.support.Sessions;
 import jakarta.servlet.http.Cookie;
@@ -41,8 +42,6 @@ import org.springframework.test.web.servlet.MockMvc;
 @Import(PostgresTestcontainer.class)
 class LibraryScanTest {
 
-    private static final Path FIXTURES = Path.of("../../tests/fixtures/library").toAbsolutePath().normalize();
-
     @TempDir
     static Path root;
 
@@ -57,19 +56,7 @@ class LibraryScanTest {
 
     @BeforeAll
     static void copyFixtures() throws IOException {
-        Files.walkFileTree(FIXTURES, new SimpleFileVisitor<>() {
-            @Override
-            public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
-                Files.createDirectories(root.resolve(FIXTURES.relativize(dir).toString()));
-                return FileVisitResult.CONTINUE;
-            }
-
-            @Override
-            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
-                Files.copy(file, root.resolve(FIXTURES.relativize(file).toString()));
-                return FileVisitResult.CONTINUE;
-            }
-        });
+        Fixtures.copyTo(root);
     }
 
     @Autowired

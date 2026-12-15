@@ -1,0 +1,210 @@
+package com.watersong.catalog;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.watersong.support.Fixtures;
+import com.watersong.support.PostgresTestcontainer;
+import com.watersong.support.Sessions;
+import jakarta.servlet.http.Cookie;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.time.Duration;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+/** Navegação e busca sobre as fixtures do QA, populadas pelo scanner de verdade. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(PostgresTestcontainer.class)
+class CatalogTest {
+
+    @TempDir
+    static Path root;
+
+    @TempDir
+    static Path cache;
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("watersong.library.root", () -> root.toString());
+        registry.add("watersong.library.cover-cache", () -> cache.toString());
+    }
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    private static Cookie ana;
+    private static Cookie beto;
+
+    @BeforeAll
+    static void copyFixtures() throws IOException {
+        Fixtures.copyTo(root);
+    }
+
+    private void ensureScanned() throws Exception {
+        if (ana != null) {
+            return;
+        }
+        ana = Sessions.login(mvc, Sessions.ANA);
+        beto = Sessions.login(mvc, Sessions.BETO);
+        mvc.perform(post("/api/library/scan").cookie(ana)).andExpect(status().isAccepted());
+        long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
+        while (System.nanoTime() < deadline) {
+            String body = mvc.perform(get("/api/library/scan/status").cookie(ana))
+                    .andReturn().getResponse().getContentAsString();
+            if (!body.contains("\"running\"")) {
+                break;
+            }
+            Thread.sleep(50);
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tracks", Integer.class)).isEqualTo(12);
+    }
+
+    private ResultActions api(String url, Object... vars) throws Exception {
+        ensureScanned();
+        return mvc.perform(get(url, vars).cookie(ana));
+    }
+
+    @Test
+    void searchIgnoresAccentAndCase() throws Exception {
+        api("/api/search?q=joao").andExpect(status().isOk())
+                .andExpect(jsonPath("$.artists[0].name").value("João Teste"));
+        api("/api/search?q=JOÃO").andExpect(jsonPath("$.artists[0].name").value("João Teste"));
+    }
+
+    @Test
+    void searchToleratesTypos() throws Exception {
+        api("/api/search?q=Coreteza")
+                .andExpect(jsonPath("$.tracks[0].title").value("Correnteza"))
+                .andExpect(jsonPath("$.tracks[0].streamUrl").exists());
+    }
+
+    @Test
+    void searchMatchesPrefixWhileTyping() throws Exception {
+        api("/api/search?q=dja").andExpect(jsonPath("$.artists[0].name").value("Djanira Sintética"));
+        api("/api/search?q=d").andExpect(status().isOk());
+        api("/api/search?q=mar").andExpect(jsonPath("$.tracks.length()").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
+    }
+
+    @Test
+    void searchFindsAlbumsAndHandlesSpecialCharacters() throws Exception {
+        api("/api/search?q=aguas").andExpect(jsonPath("$.albums[0].title").value("Águas de Teste"));
+        api("/api/search?q=100%25 ondas").andExpect(jsonPath("$.albums[0].title").value("100% Ondas"));
+        api("/api/search?q=%25").andExpect(status().isOk());
+        api("/api/search?q=zzzzqqq").andExpect(jsonPath("$.artists.length()").value(0))
+                .andExpect(jsonPath("$.albums.length()").value(0))
+                .andExpect(jsonPath("$.tracks.length()").value(0));
+    }
+
+    @Test
+    void blankQueryReturnsEmptyLists() throws Exception {
+        api("/api/search?q=%20%20").andExpect(status().isOk())
+                .andExpect(jsonPath("$.artists.length()").value(0))
+                .andExpect(jsonPath("$.tracks.length()").value(0));
+        api("/api/search").andExpect(status().isOk());
+    }
+
+    @Test
+    void searchHonoursLimit() throws Exception {
+        api("/api/search?q=a&limit=2").andExpect(jsonPath("$.tracks.length()").value(org.hamcrest.Matchers.lessThanOrEqualTo(2)));
+    }
+
+    @Test
+    void listsArtistsPaginated() throws Exception {
+        api("/api/artists?size=2")
+                .andExpect(jsonPath("$.total").value(5)) // 3 + Convidada Especial + Artista desconhecido
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(2));
+        api("/api/artists?size=2&page=2").andExpect(jsonPath("$.items.length()").value(1));
+        api("/api/artists?size=500").andExpect(jsonPath("$.size").value(200));
+        api("/api/artists?page=-1").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void artistDetailHasAlbumsTracksAndCover() throws Exception {
+        long id = jdbc.queryForObject("SELECT id FROM artists WHERE name = 'Djanira Sintética'", Long.class);
+        api("/api/artists/{id}", id)
+                .andExpect(jsonPath("$.name").value("Djanira Sintética"))
+                .andExpect(jsonPath("$.albumCount").value(1))
+                .andExpect(jsonPath("$.trackCount").value(4))
+                .andExpect(jsonPath("$.coverUrl").exists())
+                .andExpect(jsonPath("$.albums[0].title").value("100% Ondas"))
+                .andExpect(jsonPath("$.tracks.length()").value(4));
+        api("/api/artists/999999").andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
+    }
+
+    @Test
+    void albumDetailOrdersByDiscAndTrack() throws Exception {
+        long id = jdbc.queryForObject("SELECT id FROM albums WHERE title = '100% Ondas'", Long.class);
+        api("/api/albums/{id}", id)
+                .andExpect(jsonPath("$.year").value(2021))
+                .andExpect(jsonPath("$.trackCount").value(4))
+                .andExpect(jsonPath("$.artist.name").value("Djanira Sintética"))
+                .andExpect(jsonPath("$.coverUrl").value("/api/covers/" + id))
+                .andExpect(jsonPath("$.tracks[0].title").value("Onda Longa"))
+                .andExpect(jsonPath("$.tracks[0].bitDepth").value(24))
+                .andExpect(jsonPath("$.tracks[0].coverUrl").value("/api/covers/" + id))
+                .andExpect(jsonPath("$.tracks[3].title").value("Maresia"))
+                .andExpect(jsonPath("$.tracks[3].discNo").value(2));
+        api("/api/albums/999999").andExpect(status().isNotFound());
+    }
+
+    @Test
+    void albumWithoutCoverHasNullCoverUrl() throws Exception {
+        long id = jdbc.queryForObject("SELECT id FROM albums WHERE title = 'Sem Capa'", Long.class);
+        api("/api/albums/{id}", id).andExpect(jsonPath("$.coverUrl").doesNotExist())
+                .andExpect(jsonPath("$.tracks[0].coverUrl").doesNotExist());
+    }
+
+    @Test
+    void listsAlbumsWithSorting() throws Exception {
+        api("/api/albums").andExpect(jsonPath("$.total").value(4))
+                .andExpect(jsonPath("$.items[0].title").value("100% Ondas"));
+        api("/api/albums?sort=year").andExpect(jsonPath("$.items[0].title").value("Sem Capa")); // 2022
+        api("/api/albums?sort=recent").andExpect(status().isOk());
+        api("/api/albums?sort=xyz").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void listsTracksWithSortingAndFavoriteFlagPerUser() throws Exception {
+        ensureScanned();
+        long trackId = jdbc.queryForObject("SELECT id FROM tracks WHERE title = 'Correnteza'", Long.class);
+        long anaId = jdbc.queryForObject("SELECT id FROM users WHERE username = 'ana'", Long.class);
+        jdbc.update("INSERT INTO favorites (user_id, track_id) VALUES (?, ?) ON CONFLICT DO NOTHING", anaId, trackId);
+
+        api("/api/tracks?size=100").andExpect(jsonPath("$.total").value(12))
+                .andExpect(jsonPath("$.items[?(@.title=='Correnteza')].favorite").value(true));
+        mvc.perform(get("/api/tracks?size=100").cookie(beto))
+                .andExpect(jsonPath("$.items[?(@.title=='Correnteza')].favorite").value(false));
+
+        api("/api/tracks?sort=artist&size=100").andExpect(status().isOk());
+        api("/api/tracks?sort=recent").andExpect(status().isOk());
+        api("/api/tracks?sort=nope").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void requiresSession() throws Exception {
+        for (String url : new String[] {"/api/artists", "/api/albums", "/api/tracks", "/api/search?q=a"}) {
+            mvc.perform(get(url)).andExpect(status().isUnauthorized());
+        }
+    }
+}
