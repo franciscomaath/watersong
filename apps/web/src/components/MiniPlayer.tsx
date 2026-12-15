@@ -1,4 +1,3 @@
-import { useCoverPalette } from '../lib/palette'
 import { currentTrack, usePlayer } from '../player/store'
 import { Cover } from './Cover'
 import { Icon, PlayPauseIcons } from './Icons'
@@ -11,12 +10,11 @@ export function MiniPlayer() {
   const position = usePlayer((s) => s.position)
   const duration = usePlayer((s) => s.duration)
   const { toggle, next } = usePlayer.getState()
-  const [c1] = useCoverPalette(track?.coverUrl ?? null)
   const go = useGo()
   if (!track) return null
 
   return (
-    <div className="relative mx-2 mb-1 overflow-hidden rounded-[14px] desk:hidden" style={{ background: `color-mix(in srgb, ${c1} 45%, var(--s2))`, transition: 'background 1s' }}>
+    <div className="relative mx-2 mb-1 overflow-hidden rounded-[14px] desk:hidden" style={{ background: 'var(--s2)' }}>
       <div className="flex h-16 items-center gap-1 pl-2 pr-1.5">
         <button type="button" aria-label={`Abrir Agora tocando: ${track.title}`} className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={(e) => go('/now-playing', e.currentTarget.querySelector('[data-cover]'))}>
           <Cover coverUrl={track.coverUrl} size={96} className="h-[46px] w-[46px] rounded-lg" />

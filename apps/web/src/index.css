@@ -140,10 +140,6 @@ button { cursor: pointer; }
 @keyframes npin { from { transform: translateY(40px); opacity: 0; } }
 .np-enter { animation: npin 0.5s var(--ease); }
 /* Visualizador DECORATIVO (não ligado ao áudio) */
-.viz { align-items: flex-end; gap: 3px; }
-.viz i { flex: 1; height: 12%; border-radius: 3px; background: linear-gradient(180deg, rgba(255,255,255,0.85), rgba(255,255,255,0.25)); }
-.is-playing .viz i { animation: viz 1.1s ease-in-out infinite alternate; animation-delay: calc(var(--k) * -90ms); animation-duration: calc(0.7s + var(--k) * 37ms); }
-@keyframes viz { from { height: 10%; } to { height: 100%; } }
 
 /* View Transitions: página, capa e tema */
 #view { view-transition-name: page; }

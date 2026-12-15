@@ -4,6 +4,7 @@ import { AlbumCard, ArtistCard, grid, PlaylistCard } from '../components/Cards'
 import { Icon } from '../components/Icons'
 import { TLink } from '../components/TLink'
 import { Status } from '../components/PageHeader'
+import { ScanPanel } from '../components/ScanPanel'
 
 type Chip = 'playlists' | 'albums' | 'artists'
 const CHIPS: [Chip, string][] = [['playlists', 'Playlists'], ['albums', 'Álbuns'], ['artists', 'Artistas']]
@@ -40,6 +41,7 @@ export default function Library() {
   return (
     <div className="flex flex-col gap-4 px-4 pb-8 desk:px-6">
       <h1 className="text-3xl font-extrabold tracking-tight">Sua biblioteca</h1>
+      <ScanPanel />
       <div className="flex gap-2" role="group" aria-label="Filtrar biblioteca">
         {CHIPS.map(([k, label]) => (
           <button key={k} type="button" aria-pressed={chip === k} onClick={() => setChip(k)} className={`h-11 rounded-full px-4 font-semibold transition-colors ${chip === k ? 'bg-fg text-ink' : 'bg-raised hover:bg-hover'}`}>{label}</button>

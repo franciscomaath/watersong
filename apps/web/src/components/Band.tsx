@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
-import { useCoverPalette } from '../lib/palette'
+import { PALETTE } from '../lib/palette'
 import { Icon } from './Icons'
 
 /** Faixa de cabeçalho com degradê da capa (álbum, artista, playlist). */
-export function Band({ coverUrl, children }: { coverUrl: string | null; children: ReactNode }) {
-  const [c1] = useCoverPalette(coverUrl)
+export function Band({ children }: { coverUrl?: string | null; children: ReactNode }) {
+  const c1 = PALETTE[0]
   return (
     <div className="-mt-14 flex flex-col items-center gap-5 px-4 pb-6 pt-20 text-center desk:flex-row desk:items-end desk:gap-6 desk:px-6 desk:text-left" style={{ background: `linear-gradient(180deg, color-mix(in srgb, ${c1} 55%, var(--s1)), var(--s1))` }}>
       {children}

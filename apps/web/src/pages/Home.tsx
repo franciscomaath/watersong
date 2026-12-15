@@ -2,8 +2,9 @@ import { useMe, useAlbums, useArtists, usePlaylists, useRecentPlays, useFavorite
 import { AlbumCard, ArtistCard, PlaylistCard } from '../components/Cards'
 import { Cover } from '../components/Cover'
 import { Icon } from '../components/Icons'
+import { ScanPanel } from '../components/ScanPanel'
 import { TLink } from '../components/TLink'
-import { useCoverPalette } from '../lib/palette'
+import { PALETTE } from '../lib/palette'
 import { usePlayer } from '../player/store'
 
 function greeting() {
@@ -23,7 +24,7 @@ export default function Home() {
   const playQueue = usePlayer((s) => s.playQueue)
   const tracks = recent.data?.map((r) => r.track) ?? []
   const hero = tracks[0]
-  const [h1, h2] = useCoverPalette(hero?.coverUrl ?? null)
+  const [h1, h2] = PALETTE
 
   return (
     <div className="flex flex-col gap-9 px-4 pb-8 desk:px-6">
@@ -89,7 +90,7 @@ export default function Home() {
         </section>
       )}
 
-      {albums.isSuccess && albums.data.items.length === 0 && <p className="text-muted">A biblioteca está vazia. Rode o scan na API.</p>}
+      {albums.isSuccess && albums.data.items.length === 0 && <section aria-label="Biblioteca vazia" className="flex flex-col gap-2"><p className="text-muted">A biblioteca está vazia. Leia as músicas da pasta do servidor para começar.</p><ScanPanel /></section>}
       {albums.isError && <p role="alert" className="text-red-400">Não foi possível carregar a biblioteca.</p>}
     </div>
   )

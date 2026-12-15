@@ -84,3 +84,13 @@ export type FavoriteDto = { addedAt: string; track: TrackDto }
 export type PlaylistDetailDto = PlaylistSummaryDto & {
   tracks: { position: number; track: TrackDto }[]
 }
+export type ScanStatusDto = {
+  state: 'idle' | 'running' | 'failed'
+  startedAt: string | null
+  finishedAt: string | null
+  filesSeen: number
+  filesProcessed: number
+  filesSkipped: number
+  errors: number
+  lastError: string | null
+}

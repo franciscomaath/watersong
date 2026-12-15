@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { qualityLabel } from '../lib/format'
-import { useCoverPalette } from '../lib/palette'
+import { PALETTE } from '../lib/palette'
 import { useUi } from '../lib/ui'
 import { currentTrack, usePlayer } from '../player/store'
 import { Cover } from '../components/Cover'
@@ -12,9 +12,7 @@ import { TLink } from '../components/TLink'
 import { useGo } from '../components/useGo'
 import { AddToPlaylistButton, FavButton } from '../components/TrackRow'
 
-const BARS = Array.from({ length: 32 }, (_, k) => k)
-
-/** Agora tocando em tela cheia. Fundo vivo nas cores da capa; o visualizador é só decoração (não usa o áudio). */
+/** Agora tocando em tela cheia. Fundo vivo com paleta fixa dos tokens (sem ler pixels da capa). */
 export default function NowPlaying() {
   const track = usePlayer(currentTrack)
   const playing = usePlayer((s) => s.playing)
@@ -25,7 +23,7 @@ export default function NowPlaying() {
   const volume = usePlayer((s) => s.volume)
   const setVolume = usePlayer((s) => s.setVolume)
   const setQueueOpen = useUi((s) => s.setQueueOpen)
-  const [c1, c2, c3] = useCoverPalette(track?.coverUrl ?? null)
+  const [c1, c2, c3] = PALETTE
   const go = useGo()
   const navigate = useNavigate()
   const close = () => (history.length > 1 ? go(-1, document.querySelector('[data-hero]')) : void navigate('/'))
@@ -60,7 +58,6 @@ export default function NowPlaying() {
                 <FavButton track={track} />
                 <AddToPlaylistButton track={track} />
               </div>
-              <div className="viz hidden h-14 desk:flex" aria-hidden="true">{BARS.map((k) => <i key={k} style={{ '--k': k } as React.CSSProperties} />)}</div>
               <div>
                 <ProgressBar className="!text-white/80" />
                 <span className="ml-12 mt-1 inline-block rounded-full border border-white/40 px-3 py-0.5 text-xs font-bold tracking-wide">{qualityLabel(track)}</span>
