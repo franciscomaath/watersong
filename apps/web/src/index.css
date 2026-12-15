@@ -1,9 +1,38 @@
 @import 'tailwindcss';
 
 @theme {
+  --breakpoint-desk: 900px;
   --color-water: #34d1bf;
-  --color-ink: #000000;
-  --color-panel: #121418;
+  --color-ink: var(--ws-ink);
+  --color-panel: var(--ws-panel);
+  --color-raised: var(--ws-raised);
+  --color-fg: var(--ws-fg);
+  --color-muted: var(--ws-muted);
+  --color-line: var(--ws-line);
+  --color-on-water: #00231f;
+  --font-sans: 'Figtree', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+/* Tema escuro é o padrão; o claro vem de [data-theme='light'] (ver lib/theme.ts). */
+:root {
+  --ws-ink: #000000;
+  --ws-panel: #121418;
+  --ws-raised: #1c2026;
+  --ws-fg: #f3f5f7;
+  --ws-muted: #a7afb9;
+  --ws-line: #262b33;
+  --ws-accent-text: #34d1bf;
+  color-scheme: dark;
+}
+:root[data-theme='light'] {
+  --ws-ink: #ffffff;
+  --ws-panel: #f2f5f7;
+  --ws-raised: #e6ebef;
+  --ws-fg: #0d1114;
+  --ws-muted: #4a5560;
+  --ws-line: #d3dae0;
+  --ws-accent-text: #00695f; /* #34d1bf não tem contraste de texto no fundo claro */
+  color-scheme: light;
 }
 
 html,
@@ -14,7 +43,27 @@ body,
 
 body {
   margin: 0;
+  overflow-x: hidden;
   background: var(--color-ink);
-  color: #f3f5f7;
-  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+}
+
+.text-accent {
+  color: var(--ws-accent-text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-water);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
