@@ -47,12 +47,14 @@ test('Agora tocando: fundo inert, controles, Fila e volta', async ({ page }, inf
     expect(bg).toEqual({ main: true, nav: true, footer: true });
     // árvore de acessibilidade do próprio Chrome (o motor de papéis do Playwright não considera inert)
     const cdp = await page.context().newCDPSession(page);
-    const { nodes } = await cdp.send('Accessibility.getFullAXTree') as { nodes: { ignored: boolean; role?: { value: string }; name?: { value: string } }[] };
-    const exposed = (role: string, name: string) =>
-      nodes.filter((n) => !n.ignored && n.role?.value === role && n.name?.value === name).length;
-    expect(exposed('navigation', 'Principal'), 'nav do fundo exposta ao leitor de tela').toBe(0);
-    expect(exposed('button', 'Pausar'), 'só o Pausar da camada').toBe(1);
-    expect(exposed('heading', 'Correnteza'), 'título da camada exposto').toBe(1);
+    type AX = { ignored: boolean; role?: { value: string }; name?: { value: string } };
+    const exposedNow = async () => {
+      const { nodes } = await cdp.send('Accessibility.getFullAXTree') as { nodes: AX[] };
+      const n = (role: string, name: string) => nodes.filter((x) => !x.ignored && x.role?.value === role && x.name?.value === name).length;
+      return { nav: n('navigation', 'Principal'), playPause: n('button', 'Pausar') + n('button', 'Tocar'), title: n('heading', 'Correnteza') };
+    };
+    // nav e barra do fundo fora; um único Tocar/Pausar (o da camada); o título da camada exposto
+    await expect.poll(exposedNow, { message: 'árvore de acessibilidade com o fundo inert' }).toEqual({ nav: 0, playPause: 1, title: 1 });
     await cdp.detach();
     for (let i = 0; i < 25; i++) {
       await page.keyboard.press('Tab');
@@ -61,6 +63,33 @@ test('Agora tocando: fundo inert, controles, Fila e volta', async ({ page }, inf
     }
     await expectAccessibleControls(page, 'agora tocando');
     await expectNoHorizontalScroll(page, 'agora tocando');
+  });
+
+  await test.step('nome de artista longo: corta com "…" e não estoura a largura', async () => {
+    const link = np.getByRole('link', { name: 'João Teste' });
+    await expect(link).toBeVisible();
+    // cópia do link (mesmas classes, mesmo lugar) com um nome longo; o original do React fica intacto
+    const m = await link.evaluate((el) => {
+      const c = el.cloneNode(false) as HTMLElement;
+      c.id = 'qa-long-artist';
+      c.textContent = 'Orquestra Sinfônica Experimental de Águas Profundas do Litoral Norte';
+      el.after(c);
+      const r = c.getBoundingClientRect();
+      const st = getComputedStyle(c);
+      return {
+        vw: document.documentElement.clientWidth, left: r.left, right: r.right, height: r.height,
+        clipped: c.scrollWidth > c.clientWidth, display: st.display, textOverflow: st.textOverflow,
+      };
+    });
+    await page.locator('#qa-long-artist').screenshot({ path: info.outputPath('artista-longo.png') });
+    await info.attach('artista-longo', { path: info.outputPath('artista-longo.png'), contentType: 'image/png' });
+    expect(m.right, `link longo passa da tela (${JSON.stringify(m)})`).toBeLessThanOrEqual(m.vw + 1);
+    expect(m.height, 'continua com 44px').toBeGreaterThanOrEqual(43.5);
+    expect(m.clipped, 'nome longo é cortado').toBe(true);
+    await expectNoHorizontalScroll(page, 'agora tocando com artista longo');
+    // text-overflow só vale em contêiner de bloco: em display:flex o texto é cortado sem "…"
+    expect.soft(m.display, `"…" não aparece com display ${m.display} (${JSON.stringify(m)})`).not.toMatch(/flex|grid/);
+    await page.locator('#qa-long-artist').evaluate((el) => el.remove());
   });
 
   await test.step('controles da camada funcionam', async () => {

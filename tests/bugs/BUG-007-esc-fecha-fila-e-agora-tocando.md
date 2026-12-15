@@ -3,7 +3,7 @@
 - **Responsável:** Dev Front (`apps/web/src/pages/NowPlaying.tsx` e `components/QueueDrawer.tsx`)
 - **Severidade:** baixa (teclado/acessibilidade: o Esc deve fechar só a camada de cima)
 - **Lote:** main @ 0e69e8f
-- **Status:** aberto
+- **Status:** corrigido e verificado em `main` @ 1a0f780 (dev e compose, 1366px e 390px, 2026-12-15)
 
 ## Passos
 1. Tocar uma faixa e abrir o Agora tocando.
