@@ -28,3 +28,5 @@ watersong:
   library:
     # Caminhos gravados no banco são sempre relativos a esta pasta
     root: ${WATERSONG_LIBRARY_ROOT:./biblioteca}
+    # Miniaturas das capas (geradas uma vez)
+    cover-cache: ${WATERSONG_COVER_CACHE:./cache/covers}
