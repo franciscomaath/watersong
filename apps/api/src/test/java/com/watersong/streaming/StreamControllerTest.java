@@ -110,12 +110,18 @@ class StreamControllerTest {
     @Test
     void rangeBeyondFileReturns416() throws Exception {
         mvc.perform(stream(trackId).header(HttpHeaders.RANGE, "bytes=500-600"))
-                .andExpect(status().isRequestedRangeNotSatisfiable());
+                .andExpect(status().isRequestedRangeNotSatisfiable())
+                .andExpect(header().string(HttpHeaders.CONTENT_RANGE, "bytes */" + content.length))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().bytes(new byte[0]));
     }
 
     @Test
     void unknownTrackReturns404() throws Exception {
-        mvc.perform(stream(999_999)).andExpect(status().isNotFound());
+        mvc.perform(stream(999_999))
+                .andExpect(status().isNotFound())
+                .andExpect(header().string("Content-Type", org.hamcrest.Matchers.startsWith("application/problem+json")))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.instance")
+                        .value("/api/stream/999999"));
     }
 
     @Test
