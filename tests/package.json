@@ -1,0 +1,21 @@
+{
+  "name": "watersong-tests",
+  "private": true,
+  "type": "module",
+  "description": "Testes de contrato (HTTP) e e2e (navegador) do Watersong",
+  "scripts": {
+    "fixtures": "node fixtures/generate.mjs",
+    "lote": "node scripts/qa-env.mjs lote",
+    "env:up": "node scripts/qa-env.mjs up",
+    "env:down": "node scripts/qa-env.mjs down",
+    "env:status": "node scripts/qa-env.mjs status",
+    "test:contract": "playwright test --project=contract",
+    "test:e2e": "playwright test --project=e2e-desktop --project=e2e-mobile",
+    "test": "playwright test",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^22.0.0"
+  }
+}

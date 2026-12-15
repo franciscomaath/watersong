@@ -1,0 +1,6 @@
+node_modules/
+.work/
+.env.qa
+test-results/
+playwright-report/
+blob-report/
