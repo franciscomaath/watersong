@@ -6,6 +6,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.watersong.support.PostgresTestcontainer;
+import com.watersong.support.Sessions;
+import jakarta.servlet.http.Cookie;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -45,11 +48,13 @@ class StreamControllerTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    private Cookie session;
     private byte[] content;
     private long trackId;
 
     @BeforeEach
-    void setUp() throws IOException {
+    void setUp() throws Exception {
+        session = Sessions.login(mvc, Sessions.ANA);
         jdbc.update("DELETE FROM tracks");
         jdbc.update("DELETE FROM albums");
         jdbc.update("DELETE FROM artists");
@@ -64,9 +69,18 @@ class StreamControllerTest {
         trackId = insertTrack("100% Jean-Michel/02 - Équinoxe (Pt. 4).mp3", "mp3");
     }
 
+    private MockHttpServletRequestBuilder stream(Object id) {
+        return get("/api/stream/{id}", id).cookie(session);
+    }
+
+    @Test
+    void withoutSessionReturns401() throws Exception {
+        mvc.perform(get("/api/stream/{id}", trackId)).andExpect(status().isUnauthorized());
+    }
+
     @Test
     void withoutRangeReturnsWholeFile() throws Exception {
-        byte[] body = mvc.perform(get("/api/stream/{id}", trackId))
+        byte[] body = mvc.perform(stream(trackId))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.ACCEPT_RANGES, "bytes"))
                 .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "audio/mpeg"))
@@ -76,7 +90,7 @@ class StreamControllerTest {
 
     @Test
     void closedRangeReturns206WithContentRange() throws Exception {
-        byte[] body = mvc.perform(get("/api/stream/{id}", trackId).header(HttpHeaders.RANGE, "bytes=10-19"))
+        byte[] body = mvc.perform(stream(trackId).header(HttpHeaders.RANGE, "bytes=10-19"))
                 .andExpect(status().isPartialContent())
                 .andExpect(header().string(HttpHeaders.CONTENT_RANGE, "bytes 10-19/" + SIZE))
                 .andExpect(header().string(HttpHeaders.CONTENT_LENGTH, "10"))
@@ -86,7 +100,7 @@ class StreamControllerTest {
 
     @Test
     void openEndedRangeReturnsUntilEnd() throws Exception {
-        byte[] body = mvc.perform(get("/api/stream/{id}", trackId).header(HttpHeaders.RANGE, "bytes=90-"))
+        byte[] body = mvc.perform(stream(trackId).header(HttpHeaders.RANGE, "bytes=90-"))
                 .andExpect(status().isPartialContent())
                 .andExpect(header().string(HttpHeaders.CONTENT_RANGE, "bytes 90-99/" + SIZE))
                 .andReturn().getResponse().getContentAsByteArray();
@@ -95,13 +109,13 @@ class StreamControllerTest {
 
     @Test
     void rangeBeyondFileReturns416() throws Exception {
-        mvc.perform(get("/api/stream/{id}", trackId).header(HttpHeaders.RANGE, "bytes=500-600"))
+        mvc.perform(stream(trackId).header(HttpHeaders.RANGE, "bytes=500-600"))
                 .andExpect(status().isRequestedRangeNotSatisfiable());
     }
 
     @Test
     void unknownTrackReturns404() throws Exception {
-        mvc.perform(get("/api/stream/{id}", 999_999)).andExpect(status().isNotFound());
+        mvc.perform(stream(999_999)).andExpect(status().isNotFound());
     }
 
     @Test
@@ -113,7 +127,7 @@ class StreamControllerTest {
             // garante que o arquivo é alcançável a partir da raiz: só a validação o impede
             assertThat(root.resolve(escaping).normalize()).isEqualTo(outside.toAbsolutePath().normalize());
             long id = insertTrack(escaping, "mp3");
-            mvc.perform(get("/api/stream/{id}", id)).andExpect(status().isNotFound());
+            mvc.perform(stream(id)).andExpect(status().isNotFound());
         } finally {
             Files.deleteIfExists(outside);
         }

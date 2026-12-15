@@ -1,4 +1,4 @@
-﻿spring:
+spring:
   application:
     name: watersong
   datasource:
@@ -11,6 +11,18 @@
       ddl-auto: validate # o Flyway é o dono do schema
   flyway:
     enabled: true
+  session:
+    timeout: 30d
+    jdbc:
+      initialize-schema: never # a tabela vem da migração V2
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  servlet:
+    session:
+      timeout: 30d # cookie configurado em SecurityConfig
 
 watersong:
   library:
