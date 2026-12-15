@@ -35,12 +35,21 @@ export async function loginUi(page: Page, index: 0 | 1 = 0) {
 
 /** Nada pode gerar rolagem lateral (critério do protótipo e do celular). */
 export async function expectNoHorizontalScroll(page: Page, where: string) {
+  // mede com a tela parada: transições com mola (overshoot) passam da borda por alguns ms
+  // (só as finitas: spinner e equalizador rodam para sempre)
+  await page.evaluate(() => Promise.race([
+    Promise.all(document.getAnimations()
+      .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity))
+      .map((a) => a.finished.catch(() => undefined))),
+    new Promise((r) => setTimeout(r, 3000)),
+  ]));
   const m = await page.evaluate(() => {
     const vw = document.documentElement.clientWidth;
     const offenders: string[] = [];
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
+      if (el.closest('[inert]')) continue; // gaveta fechada de propósito fora da tela, sem foco nem leitor de tela
       if (r.right > vw + 1 || r.left < -1) {
         // ignora quem está dentro de um contêiner que recorta (overflow hidden/auto) ou fora da tela de propósito
         let clipped = false;
@@ -82,5 +91,5 @@ export async function expectAccessibleControls(page: Page, where: string) {
     }
     return out;
   });
-  expect(problems, `${where}: controles`).toEqual([]);
+  expect.soft(problems, `${where}: controles`).toEqual([]);
 }

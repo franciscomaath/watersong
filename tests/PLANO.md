@@ -3,9 +3,10 @@
 Referência: **Critérios de pronto** do `SPEC.md`, contrato `docs/api-contract.md` e o visual de `docs/prototipo.html`
 (o protótipo chegou; a comparação visual entra depois do passe visual do Dev Front. Fora do MVP: cores da capa no fundo, visualizador, letras. Hoje os testes usam as regras do SPEC: sem rolagem lateral, alvos ≥ 44px, tema claro/escuro).
 
-Última rodada: **15/12/2026**, lote `main @ e171d90` (tarefas 1 a 10), em dois ambientes:
-- dev (API 8081 + Vite 5174): 106 passaram, 2 falharam (só BUG-003, checagem suave);
-- `docker compose` isolado (`-p wsqa`, nginx 8091): 104 passaram, 1 pulado (reinício da API), mesmas 2 falhas do BUG-003.
+Última rodada: **15/12/2026**, lote `main @ 0f2ffc6` (tarefas 1 a 10 + botão "Ler biblioteca", passe visual e correções dos BUG-003/004), banco zerado, em dois ambientes:
+- dev (API 8081 + Vite 5174): 112 passaram, 2 falharam (`tests/.work/main-dev-run.log`);
+- `docker compose` isolado (`-p wsqa`, nginx 8091): 111 passaram, 1 pulado (reinício da API), 2 falharam (`tests/.work/main-compose-run.log`).
+As 2 falhas são a mesma checagem suave do BUG-005 (alvos < 44px no desktop); o resto desses testes passa.
 Legenda: ✅ passou · ❌ falhou (bug aberto) · ⚠️ manual pendente · ⏳ ainda não implementado.
 
 ## Como rodar
@@ -34,7 +35,7 @@ Senhas de teste: geradas em `tests/.env.qa` (fora do git). Backend: `cd apps/api
 | C5b | Cada reprodução gera registro em `plays` com `played_ms` | API: `POST /plays` 201; navegador: trocar de faixa envia o play da anterior com `playedMs > 0` e < duração (seek não conta); conferido na tabela `plays` | `contract/60-plays`, `e2e/02-fluxo` (passo próxima faixa) | ✅ |
 | C6 | Sem login, `/api/stream/*` → 401 | 15+ rotas protegidas sem cookie, com Range, cookie falso, cookie depois do logout | `contract/00-auth` | ✅ |
 | C7 | Testes do back-end passando | `./mvnw test` no lote | manual (comando) | ✅ 51 testes, 0 falhas |
-| C7b | `docker compose up` sobe tudo do zero | Projeto isolado `docker compose -p wsqa` (portas e volumes próprios) → sobe do zero; suíte inteira via nginx; `sw.js`, manifest, ícones, fallback do SPA, Range 206/416 pelo nginx | `npx playwright test` com `WS_API_URL=WS_WEB_URL=http://localhost:8091` | ✅ (BUG-004: MIME do manifest) |
+| C7b | `docker compose up` sobe tudo do zero | Projeto isolado `docker compose -p wsqa` (portas e volumes próprios) → sobe do zero; suíte inteira via nginx; `sw.js`, manifest, ícones, fallback do SPA, Range 206/416 pelo nginx | `npx playwright test` com `WS_API_URL=WS_WEB_URL=http://localhost:8091` | ✅ (BUG-004 corrigido: `application/manifest+json`, no-cache) |
 
 ## 2. Contrato da API (rota → caso de teste)
 
@@ -62,10 +63,12 @@ Senhas de teste: geradas em `tests/.env.qa` (fora do git). Backend: `cd apps/api
 |---|---|---|
 | Login errado mostra alerta e não entra | `e2e/01-shell` | ✅ |
 | Layout: desktop com lateral + barra do player; celular com abas embaixo, sem barra do player | `e2e/01-shell` | ✅ |
-| Navegar Início/Buscar/Biblioteca (3 filtros)/Agora tocando sem rolagem lateral; alvos ≥ 44px; botões só com ícone têm nome | `e2e/01-shell` | ✅ |
+| Navegar Início/Buscar/Biblioteca (3 filtros)/Agora tocando sem rolagem lateral; alvos ≥ 44px; botões só com ícone têm nome | `e2e/01-shell` | ⚠️ desktop: BUG-005 (alvos < 44px); 390px ✅ |
 | Tema claro troca na hora e persiste após recarregar | `e2e/01-shell`, `e2e/02-fluxo` | ✅ |
 | Sair → login; sessão morta | `e2e/01-shell` | ✅ |
-| Fluxo vertical: login → álbum → tocar → seek (206) → pausar → próxima (play gravado) → busca `coreteza`/`joao` → favoritar → playlist (criar, abrir, apagar) → "Continuar ouvindo" → tema claro em todas as telas | `e2e/02-fluxo` | ✅ (BUG-003: diálogo sem nome acessível) |
+| Fluxo vertical: login → álbum → tocar → seek (206) → pausar → próxima (play gravado) → busca `coreteza`/`joao` → favoritar → playlist (criar, abrir, apagar) → "Continuar ouvindo" → tema claro em todas as telas | `e2e/02-fluxo` | ✅ (BUG-003 corrigido; no celular o Agora tocando é uma camada sobre a tela) |
+| Botão "Ler biblioteca": 202, resumo "0 novas, 0 erros.", botão volta, catálogo sem duplicar; scan sem login → 401 | `e2e/03-scan` | ✅ (Início vazio não automatizado: exige banco sem faixas) |
+| PWA: manifest com tipo e campos certos | `e2e/01-shell` | ✅ |
 | Comparação visual com `docs/prototipo.html` | a fazer | ⏳ depois do passe visual do Dev Front |
 
 ## 4. Manual
@@ -81,5 +84,6 @@ Senhas de teste: geradas em `tests/.env.qa` (fora do git). Backend: `cd apps/api
 |---|---|---|
 | [BUG-001](bugs/BUG-001-problemdetail-sem-type-instance.md) erros sem `type`/`instance` | Dev Back | ✅ corrigido, verificado em e171d90 |
 | [BUG-002](bugs/BUG-002-stream-erros-fora-do-formato.md) stream: 404 sem corpo, 416 com o arquivo inteiro | Dev Back | ✅ corrigido, verificado em e171d90 |
-| [BUG-003](bugs/BUG-003-dialog-sem-nome-acessivel.md) `<dialog>` sem nome acessível | Dev Front | aberto |
-| [BUG-004](bugs/BUG-004-manifest-mime.md) `manifest.webmanifest` como `application/octet-stream` | Dev Front | aberto |
+| [BUG-003](bugs/BUG-003-dialog-sem-nome-acessivel.md) `<dialog>` sem nome acessível | Dev Front | ✅ corrigido, verificado em 0f2ffc6 |
+| [BUG-004](bugs/BUG-004-manifest-mime.md) `manifest.webmanifest` como `application/octet-stream` | Dev Front | ✅ corrigido, verificado em 0f2ffc6 |
+| [BUG-005](bugs/BUG-005-alvos-desktop-menores-que-44.md) alvos < 44px no desktop (avatar, barra de progresso, volume) | Dev Front | aberto |

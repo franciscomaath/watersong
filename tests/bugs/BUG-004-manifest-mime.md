@@ -3,7 +3,7 @@
 - **Responsável:** Dev Front (`apps/web/nginx.conf`)
 - **Severidade:** baixa (Chrome e Safari costumam aceitar, mas o tipo certo é `application/manifest+json`; alguns navegadores e o Lighthouse reclamam, e é o que o iPhone lê para instalar o PWA)
 - **Lote:** main @ e171d90 (tarefa 9, compose da tarefa 10)
-- **Status:** aberto
+- **Status:** corrigido e verificado em `main` @ 0f2ffc6 (dev e compose, 1366px e 390px, 2026-12-15)
 
 ## Passos
 1. Na raiz do repo: `docker compose -p wsqa --env-file <env com POSTGRES_PORT=5435 e WEB_PORT=8091> up -d --build`.
