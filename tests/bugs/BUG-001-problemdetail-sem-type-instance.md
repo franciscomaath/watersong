@@ -3,7 +3,7 @@
 - **Responsável:** Dev Back (`apps/api`, `common/ApiExceptionHandler`)
 - **Severidade:** baixa (o front lê `status`/`detail`/`errors`, que estão certos), mas é desvio do contrato e inconsistente entre rotas
 - **Lote:** main @ 71bd3f6 (tarefa 3)
-- **Status:** aberto
+- **Status:** corrigido e verificado em `main` @ e171d90 (contrato 96/96, 2026-12-15)
 
 ## Passos
 1. Subir a API (ambiente do QA: `cd tests && node scripts/qa-env.mjs up --no-web`).

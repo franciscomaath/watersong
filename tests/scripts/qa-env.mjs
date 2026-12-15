@@ -216,7 +216,7 @@ function status() {
 }
 
 try {
-  if (cmd === 'lote') lote(rest);
+  if (cmd === 'lote') { await down(true); lote(rest); } // a API/web rodando a partir do lote prendem a pasta
   else if (cmd === 'up') await up();
   else if (cmd === 'restart-api') await restartApi();
   else if (cmd === 'down') await down();
