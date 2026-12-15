@@ -87,8 +87,9 @@ test('Agora tocando: fundo inert, controles, Fila e volta', async ({ page }, inf
     expect(m.height, 'continua com 44px').toBeGreaterThanOrEqual(43.5);
     expect(m.clipped, 'nome longo é cortado').toBe(true);
     await expectNoHorizontalScroll(page, 'agora tocando com artista longo');
-    // text-overflow só vale em contêiner de bloco: em display:flex o texto é cortado sem "…"
-    expect.soft(m.display, `"…" não aparece com display ${m.display} (${JSON.stringify(m)})`).not.toMatch(/flex|grid/);
+    // text-overflow só vale em contêiner de bloco: em display:flex o texto é cortado sem "…" (BUG-008)
+    expect(m.display, `"…" não aparece com display ${m.display} (${JSON.stringify(m)})`).not.toMatch(/flex|grid/);
+    expect(m.textOverflow, 'nome longo termina com "…" (BUG-008)').toBe('ellipsis');
     await page.locator('#qa-long-artist').evaluate((el) => el.remove());
   });
 
