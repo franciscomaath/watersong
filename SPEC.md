@@ -106,13 +106,13 @@ Os protótipos estão no canvas "Watersong — protótipos do MVP" (claude.ai). 
 - [x] 1. Esqueleto do monorepo: `apps/api`, `apps/web`, `docker-compose.yml` com Postgres, migrações (Flyway) com as tabelas acima e as extensões `pg_trgm` e `unaccent`.
 - [ ] 2. **Teste do iOS primeiro:** endpoint de stream com Range + página mínima com `<audio>` e Media Session. Validar no iPhone, como PWA instalado, que a música continua com a tela bloqueada e que os controles da tela de bloqueio funcionam. Se falhar, parar e registrar. *(Código pronto. Como o app completo já existe, a validação no iPhone é feita direto nele, pelo passo a passo do README. Falta o Francisco testar.)*
 - [x] 3. Módulo `users`: 2 usuários criados por configuração/seed, login por sessão com cookie httpOnly e todas as rotas `/api/**` protegidas (inclusive o stream).
-- [ ] 4. Módulo `library`: scanner da pasta raiz, leitura incremental, tags e capas com miniaturas em cache.
-- [ ] 5. Módulo `catalog`: endpoints de navegação e busca (trigram + unaccent).
-- [ ] 6. Módulos `playback` (gravar plays com `played_ms` e `source`) e `playlists` (favoritos e playlists).
-- [ ] 7. Web, estrutura base: layout responsivo (barra lateral no desktop, abas no celular), player com Zustand e `<audio>`, mini player, barra do player no desktop e login.
-- [ ] 8. Web, telas: Início, Busca, Biblioteca, Álbum, Artista, Playlist e Agora tocando.
-- [ ] 9. PWA (manifest, ícones e service worker) e Media Session completa.
-- [ ] 10. `docker compose up` sobe api + web + db. README com o passo a passo (pasta raiz, usuários, Tailscale).
+- [x] 4. Módulo `library`: scanner da pasta raiz, leitura incremental, tags e capas com miniaturas em cache.
+- [x] 5. Módulo `catalog`: endpoints de navegação e busca (trigram + unaccent).
+- [x] 6. Módulos `playback` (gravar plays com `played_ms` e `source`) e `playlists` (favoritos e playlists).
+- [x] 7. Web, estrutura base: layout responsivo (barra lateral no desktop, abas no celular), player com Zustand e `<audio>`, mini player, barra do player no desktop e login.
+- [x] 8. Web, telas: Início, Busca, Biblioteca, Álbum, Artista, Playlist e Agora tocando.
+- [x] 9. PWA (manifest, ícones e service worker) e Media Session completa. *(Aprovada pelo QA. Pendente baixo: BUG-004, tipo do manifest no nginx.)*
+- [x] 10. `docker compose up` sobe api + web + db. README com o passo a passo (pasta raiz, usuários, Tailscale).
 
 ## Critérios de pronto
 - O scan de uma pasta de teste (MP3 + FLAC) popula artistas, álbuns, faixas e capas. Um segundo scan sem mudanças não reprocessa nada.

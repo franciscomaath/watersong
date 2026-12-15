@@ -69,3 +69,5 @@ Fluxo de branches e regras do código: [`CLAUDE.md`](CLAUDE.md).
    - com a tela bloqueada a música continua, inclusive depois de ~5 min;
    - os controles da tela de bloqueio funcionam (play/pause, próxima/anterior, avanço) e mostram a capa.
 3. Se algo falhar, registre o sintoma em `SPEC.md`.
+
+O roteiro completo, item por item, está em [`tests/manual/iphone.md`](tests/manual/iphone.md).
