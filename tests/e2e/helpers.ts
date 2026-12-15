@@ -83,8 +83,13 @@ export async function expectAccessibleControls(page: Page, where: string) {
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('button, a[href], input[type=range], [role=button]'))) {
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === 'hidden') continue;
+      if (el.closest('[inert]')) continue;
+      // exceção "inline" do WCAG 2.5.8: link no meio de uma frase segue a altura da linha do texto
+      const inSentence = el.tagName === 'A' && getComputedStyle(el).display === 'inline'
+        && (el.parentElement?.textContent ?? '').trim() !== (el.textContent ?? '').trim();
       const name = (el.getAttribute('aria-label') ?? el.textContent ?? '').trim();
       if (!name) out.push(`sem nome acessível: <${el.tagName.toLowerCase()} class="${String(el.className).slice(0, 50)}">`);
+      if (inSentence) continue;
       if (r.height < 44 - 0.5 || (el.tagName !== 'A' && el.tagName !== 'INPUT' && r.width < 44 - 0.5)) {
         out.push(`alvo ${Math.round(r.width)}x${Math.round(r.height)} < 44: "${name.slice(0, 30)}"`);
       }
