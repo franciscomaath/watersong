@@ -55,9 +55,16 @@ test('POST /scan enquanto roda → 202 com o status atual (não inicia outro)', 
   const sa = await a.json();
   const sb = await b.json();
   expect(['running', 'idle']).toContain(sb.state);
-  if (sa.state === 'running' && sb.state === 'running') expect(sb.startedAt).toBe(sa.startedAt);
+  // O scan incremental das fixtures leva poucos ms: o 2º POST pode chegar depois do 1º terminar e iniciar
+  // outro (fila única). Se os dois devolveram startedAt diferentes, o 2º tem de ser posterior (nunca em paralelo).
+  if (sa.state === 'running' && sb.state === 'running' && sb.startedAt !== sa.startedAt) {
+    expect(Date.parse(sb.startedAt)).toBeGreaterThanOrEqual(Date.parse(sa.startedAt));
+  }
   // espera terminar para não atrapalhar os próximos testes
   for (let i = 0; i < 100 && (await scanStatus(ctx)).state === 'running'; i++) await new Promise((r) => setTimeout(r, 200));
+  const end = await scanStatus(ctx);
+  expect(end).toMatchObject({ state: 'idle', errors: 0, filesSeen: manifest.tracks.length });
+  expect((await (await ctx.get('/api/tracks?size=1')).json()).total, 'scans seguidos não duplicam faixas').toBe(manifest.tracks.length);
 });
 
 test('scan extrai as tags de cada arquivo (expected.json)', async () => {

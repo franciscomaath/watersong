@@ -89,5 +89,11 @@ test('arquivo sumido do disco → 404 (faixa continua no banco)', async () => {
 test('path traversal no id não vaza arquivo', async () => {
   const ctx = await loginAs(0);
   const res = await ctx.get('/api/stream/..%2F..%2Fpom.xml');
-  expect([400, 404]).toContain(res.status());
+  const body = await res.text();
+  // Direto na API: 400/404. Atrás do nginx o caminho é normalizado para /pom.xml
+  // e cai no fallback do SPA (200 index.html). O que importa: o arquivo não vaza.
+  expect(body).not.toContain('<project');
+  expect(body).not.toContain('<artifactId>');
+  if (res.status() === 200) expect(res.headers()['content-type']).toMatch(/^text\/html/);
+  else expect([400, 404]).toContain(res.status());
 });

@@ -3,7 +3,7 @@
 - **Responsável:** Dev Back (`apps/api`, `streaming/StreamController`)
 - **Severidade:** média no 416 (manda o arquivo inteiro numa resposta de erro: desperdício de banda no celular e o player pode tentar tocar o corpo), baixa no 404 (formato de erro)
 - **Lote:** main @ 622633d (tarefas 4, 5 e 6)
-- **Status:** aberto
+- **Status:** corrigido e verificado em `main` @ e171d90 (contrato 96/96, 2026-12-15)
 
 ## Passos
 1. `cd tests && node scripts/qa-env.mjs up` e fazer login como `qa_ana` (senha em `tests/.env.qa`), guardando o cookie:
