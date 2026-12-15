@@ -178,7 +178,11 @@ Sem corpo. Dispara o scan em segundo plano.
 ```
 - Tolera acento e caixa (`ws_normalize`) e erro de digitação (`pg_trgm`). Critérios de aceite: `joao` acha `João`; `Coreteza` acha `Correnteza`.
 - Prefixo também casa (`dja` acha `Djavan`), para busca enquanto digita.
-- Ordem por relevância. `limit` por grupo: padrão 10, máx. 50.
+- Onde cada grupo procura:
+  - `artists`: nome do artista.
+  - `albums`: título do álbum **ou** nome do artista do álbum (`iron maiden` traz os álbuns do Iron Maiden).
+  - `tracks`: título da faixa, **ou** nome do artista da faixa, **ou** título do álbum dela (`iron maiden` traz as faixas do Iron Maiden).
+- Ordem por relevância. Casar pelo título vale mais que casar pelo artista ou pelo álbum; dentro do mesmo artista, ordem do álbum (disco, faixa). `limit` por grupo: padrão 10, máx. 50.
 - `q` vazio ou só espaços: `200` com as três listas vazias.
 
 ### 3.4 Streaming e capas
