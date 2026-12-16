@@ -13,30 +13,38 @@ import org.springframework.stereotype.Service;
 class CoverService {
 
     private final JdbcClient jdbc;
-    private final LibraryProperties properties;
     private final CoverThumbnails thumbnails;
     private final TagReader tags;
 
-    CoverService(JdbcClient jdbc, LibraryProperties properties, CoverThumbnails thumbnails, TagReader tags) {
+    CoverService(JdbcClient jdbc, CoverThumbnails thumbnails, TagReader tags) {
         this.jdbc = jdbc;
-        this.properties = properties;
         this.thumbnails = thumbnails;
         this.tags = tags;
     }
 
     Optional<Path> find(long albumId, int size) {
-        Optional<String> coverPath = jdbc.sql("SELECT cover_path FROM albums WHERE id = :id")
-                .param("id", albumId).query(String.class).optional();
-        if (coverPath.isEmpty()) {
+        record Source(String rootPath, String coverPath) {
+        }
+        Optional<Source> source0 = jdbc.sql("""
+                SELECT r.path AS root_path, a.cover_path
+                FROM albums a LEFT JOIN library_roots r ON r.id = a.cover_root_id
+                WHERE a.id = :id AND a.cover_path IS NOT NULL
+                """).param("id", albumId)
+                .query((rs, n) -> new Source(rs.getString("root_path"), rs.getString("cover_path"))).optional();
+        if (source0.isEmpty()) {
             return Optional.empty();
         }
         Path file = thumbnails.file(albumId, size);
         if (Files.isRegularFile(file)) {
             return Optional.of(file);
         }
+        if (source0.get().rootPath() == null) {
+            return Optional.empty();
+        }
         try {
-            Path source = properties.absoluteRoot().resolve(coverPath.get()).normalize();
-            if (!source.startsWith(properties.absoluteRoot()) || !Files.isRegularFile(source)) {
+            Path root = Path.of(source0.get().rootPath()).toAbsolutePath().normalize();
+            Path source = root.resolve(source0.get().coverPath()).normalize();
+            if (!source.startsWith(root) || !Files.isRegularFile(source)) {
                 return Optional.empty();
             }
             String name = source.getFileName().toString().toLowerCase(Locale.ROOT);

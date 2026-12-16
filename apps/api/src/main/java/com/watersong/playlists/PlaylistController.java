@@ -1,7 +1,12 @@
 package com.watersong.playlists;
 
+import com.watersong.catalog.ResolvedTrack;
 import com.watersong.catalog.TrackCatalog;
 import com.watersong.catalog.TrackDto;
+import com.watersong.catalog.TrackResolver;
+import com.watersong.catalog.TrackSnapshot;
+import com.watersong.common.AppSettings;
+import com.watersong.common.FractionalIndex;
 import com.watersong.users.AuthenticatedUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -31,7 +36,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Playlists manuais. Playlist de outro usuário responde 404, como se não existisse. */
+/**
+ * Playlists manuais. Itens guardam {@code trackKey} + cópia e ficam em ordem por índice fracionário.
+ * Playlist de outro usuário responde 404, como se não existisse.
+ */
 @RestController
 @RequestMapping("/api/playlists")
 class PlaylistController {
@@ -47,133 +55,201 @@ class PlaylistController {
     record AddTracksRequest(@NotEmpty(message = "não pode ser vazio") List<@NotNull Long> trackIds) {
     }
 
-    record PlaylistSummaryDto(long id, String name, Instant createdAt, int trackCount, long durationMs,
-                              List<String> coverUrls) {
+    record MoveRequest(String afterItemId, String beforeItemId) {
     }
 
-    record PlaylistEntryDto(int position, TrackDto track) {
+    record PlaylistSummaryDto(String id, String name, Instant createdAt, Instant updatedAt, int trackCount,
+                              int availableCount, long durationMs, List<String> coverUrls) {
     }
 
-    record PlaylistDetailDto(long id, String name, Instant createdAt, int trackCount, long durationMs,
-                             List<String> coverUrls, List<PlaylistEntryDto> tracks) {
+    record PlaylistItemDto(String id, String position, String trackKey, String title, String artistName,
+                           String albumTitle, Long durationMs, boolean available, TrackDto track) {
+    }
+
+    record PlaylistDetailDto(String id, String name, Instant createdAt, Instant updatedAt, int trackCount,
+                             int availableCount, long durationMs, List<String> coverUrls,
+                             List<PlaylistItemDto> items) {
     }
 
     private static final int MAX_COVERS = 4;
 
     private final PlaylistRepository repository;
     private final TrackCatalog catalog;
+    private final AppSettings settings;
 
-    PlaylistController(PlaylistRepository repository, TrackCatalog catalog) {
+    PlaylistController(PlaylistRepository repository, TrackCatalog catalog, AppSettings settings) {
         this.repository = repository;
         this.catalog = catalog;
+        this.settings = settings;
     }
 
     @GetMapping
     List<PlaylistSummaryDto> list(@AuthenticationPrincipal AuthenticatedUser user) {
         List<PlaylistRepository.Playlist> playlists = repository.playlists(user.id());
-        List<PlaylistRepository.Entry> entries = repository.entries(playlists.stream().map(PlaylistRepository.Playlist::id).toList());
-        Map<Long, TrackDto> tracks = catalog.tracks(user.id(), entries.stream().map(PlaylistRepository.Entry::trackId).toList());
-        Map<Long, List<PlaylistRepository.Entry>> byPlaylist = entries.stream()
-                .collect(Collectors.groupingBy(PlaylistRepository.Entry::playlistId));
+        List<PlaylistRepository.Item> items = repository.items(playlists.stream().map(PlaylistRepository.Playlist::id).toList());
+        TrackResolver resolver = resolver(user, items);
+        Map<String, List<PlaylistRepository.Item>> byPlaylist = items.stream()
+                .collect(Collectors.groupingBy(PlaylistRepository.Item::playlistId));
         return playlists.stream()
-                .map(p -> summary(p, byPlaylist.getOrDefault(p.id(), List.of()), tracks))
+                .map(p -> summary(p, resolve(byPlaylist.getOrDefault(p.id(), List.of()), resolver)))
                 .toList();
     }
 
     @PostMapping
     ResponseEntity<PlaylistSummaryDto> create(@AuthenticationPrincipal AuthenticatedUser user,
             @Valid @RequestBody NameRequest body) {
-        PlaylistRepository.Playlist playlist = repository.create(user.id(), body.name());
+        PlaylistRepository.Playlist playlist = repository.create(user.id(), settings.deviceId(), body.name());
         return ResponseEntity.created(URI.create("/api/playlists/" + playlist.id()))
-                .body(summary(playlist, List.of(), Map.of()));
+                .body(summary(playlist, List.of()));
     }
 
     @GetMapping("/{id}")
-    PlaylistDetailDto get(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable long id) {
+    PlaylistDetailDto get(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable String id) {
         return detail(user, repository.playlist(user.id(), id).orElseThrow(() -> notFound(id)));
     }
 
     @PatchMapping("/{id}")
     @Transactional
-    PlaylistSummaryDto rename(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable long id,
+    PlaylistSummaryDto rename(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable String id,
             @Valid @RequestBody NameRequest body) {
-        PlaylistRepository.Playlist playlist = repository.playlist(user.id(), id).orElseThrow(() -> notFound(id));
-        repository.rename(id, body.name());
-        PlaylistRepository.Playlist renamed = new PlaylistRepository.Playlist(id, body.name(), playlist.createdAt());
-        List<PlaylistRepository.Entry> entries = repository.entries(List.of(id));
-        Map<Long, TrackDto> tracks = catalog.tracks(user.id(), entries.stream().map(PlaylistRepository.Entry::trackId).toList());
-        return summary(renamed, entries, tracks);
+        repository.playlist(user.id(), id).orElseThrow(() -> notFound(id));
+        repository.rename(id, settings.deviceId(), body.name());
+        PlaylistRepository.Playlist renamed = repository.playlist(user.id(), id).orElseThrow(() -> notFound(id));
+        List<PlaylistRepository.Item> items = repository.items(List.of(id));
+        return summary(renamed, resolve(items, resolver(user, items)));
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void delete(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable long id) {
+    @Transactional
+    void delete(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable String id) {
         repository.playlist(user.id(), id).orElseThrow(() -> notFound(id));
-        repository.delete(id);
+        repository.delete(id, settings.deviceId());
     }
 
-    @PostMapping("/{id}/tracks")
+    @PostMapping("/{id}/items")
     @Transactional
-    PlaylistDetailDto addTracks(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable long id,
+    PlaylistDetailDto addItems(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable String id,
             @Valid @RequestBody AddTracksRequest body) {
-        PlaylistRepository.Playlist playlist = repository.lockPlaylist(user.id(), id).orElseThrow(() -> notFound(id));
-        Set<Long> existing = catalog.existing(body.trackIds());
-        for (Long trackId : new LinkedHashSet<>(body.trackIds())) {
-            if (!existing.contains(trackId)) {
+        PlaylistRepository.Playlist playlist = repository.playlist(user.id(), id).orElseThrow(() -> notFound(id));
+        Set<Long> distinct = new LinkedHashSet<>(body.trackIds());
+        Map<Long, TrackDto> tracks = catalog.tracks(user.id(), distinct);
+        for (Long trackId : distinct) {
+            if (!tracks.containsKey(trackId)) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Faixa " + trackId + " não existe");
             }
         }
-        int position = repository.nextPosition(id);
+        List<PlaylistRepository.Item> current = repository.items(List.of(id));
+        String last = current.isEmpty() ? null : current.get(current.size() - 1).position();
         for (Long trackId : body.trackIds()) {
-            repository.addTrack(id, position++, trackId);
+            last = FractionalIndex.between(last, null);
+            repository.addItem(user.id(), settings.deviceId(), id, TrackSnapshot.of(tracks.get(trackId)), last);
         }
-        return detail(user, playlist);
+        repository.touch(id, settings.deviceId());
+        return detail(user, repository.playlist(user.id(), playlist.id()).orElseThrow());
     }
 
-    @DeleteMapping("/{id}/tracks/{position}")
+    @PatchMapping("/{id}/items/{itemId}")
+    @Transactional
+    PlaylistDetailDto move(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable String id,
+            @PathVariable String itemId, @RequestBody MoveRequest body) {
+        PlaylistRepository.Playlist playlist = repository.playlist(user.id(), id).orElseThrow(() -> notFound(id));
+        repository.item(id, itemId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Item " + itemId + " não existe"));
+        // ordem atual sem o item que vai mudar de lugar
+        List<PlaylistRepository.Item> others = repository.items(List.of(id)).stream()
+                .filter(i -> !i.id().equals(itemId)).toList();
+        int afterIndex = indexOf(others, body.afterItemId(), "afterItemId");
+        int beforeIndex = indexOf(others, body.beforeItemId(), "beforeItemId");
+        boolean consecutive = switch ((afterIndex >= 0 ? 1 : 0) + (beforeIndex >= 0 ? 2 : 0)) {
+            case 0 -> others.isEmpty();
+            case 1 -> afterIndex == others.size() - 1;
+            case 2 -> beforeIndex == 0;
+            default -> beforeIndex == afterIndex + 1;
+        };
+        if (!consecutive) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "afterItemId e beforeItemId devem ser vizinhos na ordem atual da playlist");
+        }
+        String position = FractionalIndex.between(
+                afterIndex >= 0 ? others.get(afterIndex).position() : null,
+                beforeIndex >= 0 ? others.get(beforeIndex).position() : null);
+        repository.moveItem(itemId, settings.deviceId(), position);
+        repository.touch(id, settings.deviceId());
+        return detail(user, repository.playlist(user.id(), playlist.id()).orElseThrow());
+    }
+
+    @DeleteMapping("/{id}/items/{itemId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
-    void removeTrack(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable long id,
-            @PathVariable int position) {
-        repository.lockPlaylist(user.id(), id).orElseThrow(() -> notFound(id));
-        if (!repository.removeTrackAt(id, position)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
-                    "Posição " + position + " não existe na playlist " + id);
+    void removeItem(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable String id,
+            @PathVariable String itemId) {
+        repository.playlist(user.id(), id).orElseThrow(() -> notFound(id));
+        if (!repository.deleteItem(id, itemId, settings.deviceId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Item " + itemId + " não existe na playlist " + id);
         }
+        repository.touch(id, settings.deviceId());
+    }
+
+    private static int indexOf(List<PlaylistRepository.Item> items, String itemId, String field) {
+        if (itemId == null) {
+            return -1;
+        }
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i).id().equals(itemId)) {
+                return i;
+            }
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                field + " não é um item desta playlist (ou é o próprio item movido)");
+    }
+
+    private TrackResolver resolver(AuthenticatedUser user, List<PlaylistRepository.Item> items) {
+        return catalog.resolver(user.id(), items.stream().map(i -> i.snapshot().trackKey()).toList());
+    }
+
+    private record Entry(PlaylistRepository.Item item, ResolvedTrack resolved) {
+    }
+
+    private static List<Entry> resolve(List<PlaylistRepository.Item> items, TrackResolver resolver) {
+        return items.stream().map(i -> new Entry(i, resolver.resolve(i.snapshot()))).toList();
     }
 
     private PlaylistDetailDto detail(AuthenticatedUser user, PlaylistRepository.Playlist playlist) {
-        List<PlaylistRepository.Entry> entries = repository.entries(List.of(playlist.id()));
-        Map<Long, TrackDto> tracks = catalog.tracks(user.id(), entries.stream().map(PlaylistRepository.Entry::trackId).toList());
-        PlaylistSummaryDto summary = summary(playlist, entries, tracks);
-        List<PlaylistEntryDto> items = entries.stream()
-                .filter(e -> tracks.containsKey(e.trackId()))
-                .map(e -> new PlaylistEntryDto(e.position(), tracks.get(e.trackId())))
+        List<PlaylistRepository.Item> items = repository.items(List.of(playlist.id()));
+        List<Entry> entries = resolve(items, resolver(user, items));
+        PlaylistSummaryDto summary = summary(playlist, entries);
+        List<PlaylistItemDto> dtos = entries.stream()
+                .map(e -> new PlaylistItemDto(e.item().id(), e.item().position(), e.resolved().trackKey(),
+                        e.resolved().title(), e.resolved().artistName(), e.resolved().albumTitle(),
+                        e.resolved().durationMs(), e.resolved().available(), e.resolved().track()))
                 .toList();
-        return new PlaylistDetailDto(summary.id(), summary.name(), summary.createdAt(), summary.trackCount(),
-                summary.durationMs(), summary.coverUrls(), items);
+        return new PlaylistDetailDto(summary.id(), summary.name(), summary.createdAt(), summary.updatedAt(),
+                summary.trackCount(), summary.availableCount(), summary.durationMs(), summary.coverUrls(), dtos);
     }
 
-    private static PlaylistSummaryDto summary(PlaylistRepository.Playlist playlist,
-            List<PlaylistRepository.Entry> entries, Map<Long, TrackDto> tracks) {
+    private static PlaylistSummaryDto summary(PlaylistRepository.Playlist playlist, List<Entry> entries) {
         long duration = 0;
-        int count = 0;
+        int available = 0;
         List<String> covers = new ArrayList<>();
-        for (PlaylistRepository.Entry entry : entries) {
-            TrackDto track = tracks.get(entry.trackId());
+        for (Entry entry : entries) {
+            if (entry.resolved().durationMs() != null) {
+                duration += entry.resolved().durationMs();
+            }
+            TrackDto track = entry.resolved().track();
             if (track == null) {
                 continue;
             }
-            count++;
-            duration += track.durationMs();
+            available++;
             if (track.coverUrl() != null && covers.size() < MAX_COVERS && !covers.contains(track.coverUrl())) {
                 covers.add(track.coverUrl());
             }
         }
-        return new PlaylistSummaryDto(playlist.id(), playlist.name(), playlist.createdAt(), count, duration, covers);
+        return new PlaylistSummaryDto(playlist.id(), playlist.name(), playlist.createdAt(), playlist.updatedAt(),
+                entries.size(), available, duration, covers);
     }
 
-    private static ResponseStatusException notFound(long id) {
+    private static ResponseStatusException notFound(String id) {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, "Playlist " + id + " não existe");
     }
 }

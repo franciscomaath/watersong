@@ -2,6 +2,7 @@ package com.watersong.catalog;
 
 public record TrackDto(
         long id,
+        String trackKey,
         String title,
         ArtistRef artist,
         AlbumRef album,
