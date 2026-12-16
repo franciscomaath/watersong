@@ -1,22 +1,42 @@
-# Watersong — Contrato da API (v1, MVP)
+# Watersong — Contrato da API (v2: app Windows + hub)
 
-Fonte da verdade entre `apps/api` e `apps/web`. Front e back trabalham em paralelo a partir daqui.
-**Mudou algo?** Avise o Tech Lead antes; ele atualiza este arquivo em `main` e avisa os dois lados.
-Endpoints fora do `SPEC.md` não entram no MVP.
+Fonte da verdade entre `apps/api` (app Windows), `apps/web` e `apps/hub`. Front, back e QA trabalham em paralelo a partir daqui.
+**Mudou algo?** Avise o Tech Lead antes; ele atualiza este arquivo em `main` e avisa os lados envolvidos.
+Endpoints fora do `SPEC.md` não entram. O contrato do MVP está no histórico do git (e resumido em `docs/spec-mvp.md`).
+
+**Resumo do que mudou em relação ao MVP**
+- Banco local SQLite; o app serve o próprio front (`apps/web` buildado) e escuta só em `127.0.0.1`.
+- Novas rotas: Configurações (`/api/settings/**`), primeira execução (`/api/setup/**`) e sincronização (`/api/sync/**`).
+- `/api/settings/**` e `/api/setup/**` são **só locais** (403 pelo Tailscale).
+- `TrackDto` ganha `trackKey`. Favoritos, playlists e plays passam a ser **por `trackKey`** e trazem uma cópia de título/artista; item sem arquivo neste aparelho vem com `available: false` e `track: null`.
+- IDs de usuário, playlist, item de playlist e play viram **UUID (string)**. IDs do catálogo (faixa, álbum, artista, pasta) continuam `number`.
+- Favoritos usam `trackKey` na URL. Itens de playlist são removidos e movidos pelo `itemId`; `position` virou texto (índice fracionário).
 
 ## 1. Regras gerais
 
 | Item | Regra |
 |---|---|
-| Base | Tudo sob `/api`. Front e API na **mesma origem** (Vite proxy no dev, nginx no compose). Sem CORS. |
+| Base | Tudo sob `/api`. Front e API na **mesma origem**: no app, o próprio jar serve o build do `apps/web` em `/`; no dev, o proxy do Vite. Sem CORS. Rotas do front (SPA) que não são `/api/**` nem arquivo estático devolvem o `index.html`. |
+| Rede | O app escuta **só em `127.0.0.1`**, porta `8090` por padrão (configurável). O celular chega via `tailscale serve`. |
 | Formato | JSON UTF-8, `camelCase`. Datas em ISO-8601 UTC (`2026-12-15T21:40:00Z`). Durações em **ms** (`durationMs`, `playedMs`). |
-| Autenticação | Sessão Spring Security em cookie `httpOnly`, `SameSite=Lax`, `Secure` quando atrás de HTTPS. Sessão de **30 dias**, persistida no Postgres (Spring Session JDBC, tabelas via migração Flyway) para sobreviver a reinício do PC. |
-| Rotas abertas | Só `POST /api/auth/login`. Todo o resto de `/api/**` (inclusive stream e capas) exige sessão. |
-| Sem sessão | `401` com corpo de erro (nunca redirect 302 para página de login). |
+| Autenticação | Sessão Spring Security em cookie `httpOnly`, `SameSite=Lax`, `Secure` quando atrás de HTTPS. Sessão de **30 dias**, persistida no **SQLite** (Spring Session JDBC, tabelas via Flyway). |
+| Rotas abertas | `POST /api/auth/login` e, **só enquanto a primeira execução não terminou** e **só localmente**, `GET /api/setup/state`, `POST /api/setup` e `POST /api/settings/roots/pick`. `GET /api/setup/state` continua aberto (local) depois disso. Todo o resto de `/api/**` (inclusive stream e capas) exige sessão. |
+| Sem sessão | `401` com corpo de erro (nunca redirect 302). |
+| Rotas só locais | Ver §1.1. Fora das condições: `403`. |
 | CSRF | Desligado (uso pessoal, cookie `SameSite=Lax`, mutações só com `Content-Type: application/json`, exceto as sem corpo). |
 | Recurso de outro usuário | `404` (não revela que existe). |
-| Paginação | `?page=0&size=50` (page começa em 0; `size` acima de 200 vira 200; `page < 0` ou `size < 1` → 400). Resposta paginada: `{ "items": [...], "page": 0, "size": 50, "total": 123 }`. |
-| IDs | `number` (bigint). |
+| Paginação | `?page=0&size=50` (page começa em 0; `size` acima de 200 vira 200; `page < 0` ou `size < 1` → 400). Resposta: `{ "items": [...], "page": 0, "size": 50, "total": 123 }`. |
+| IDs | Catálogo (`track`, `album`, `artist`, `root`): `number`. Usuário, playlist, item de playlist, favorito e play: `string` (UUID v7, gerado no aparelho). |
+| `trackKey` | `string`, 40 caracteres hex minúsculos (SHA-1). Regra de cálculo no `SPEC.md` (Modelo de dados). |
+
+### 1.1 Rotas só locais (`/api/settings/**`, `/api/setup/**`)
+Aceitas **somente** quando as duas condições valem:
+1. O cabeçalho `Host` é `localhost` ou `127.0.0.1` (com ou sem porta);
+2. a requisição **não** tem nenhum destes cabeçalhos: `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto`, `Forwarded`, nem qualquer cabeçalho que comece com `Tailscale-` (sem diferenciar maiúsculas).
+
+Senão: `403` com ProblemDetail (`"detail": "Disponível só no próprio computador"`).
+Olhar o IP de origem **não** basta: o `tailscale serve` também chega por `127.0.0.1`.
+O guarda roda **antes** da autenticação (um acesso remoto sem sessão recebe `403`, não `401`).
 
 ### Formato de erro (ProblemDetail, RFC 9457)
 ```json
@@ -28,18 +48,22 @@ Endpoints fora do `SPEC.md` não entram no MVP.
 |---|---|
 | 400 | Corpo/parâmetro inválido |
 | 401 | Sem sessão, ou login errado |
-| 404 | Não existe ou é de outro usuário |
+| 403 | Rota só local acessada de fora (§1.1) |
+| 404 | Não existe, é de outro usuário, ou a faixa está numa pasta offline/removida |
 | 409 | Conflito de estado (ver cada rota) |
 | 416 | Range inválido no stream |
+| 502 | Hub inacessível (só em `/api/sync/connect`) |
 
 ## 2. Objetos compartilhados
 
 **UserDto**
 ```json
-{ "id": 1, "username": "francisco", "displayName": "Francisco" }
+{ "id": "01940f3a-7c2e-7b4d-9a51-2f6c0e8d1a22", "username": "francisco", "displayName": "Francisco", "localAccess": true }
 ```
+- `id` é UUID; depois de conectar ao hub, é o mesmo id do hub.
+- `localAccess`: `true` quando a requisição passa no guarda de §1.1. O front usa para mostrar ou esconder Configurações.
 
-**ArtistRef / AlbumRef** (referências curtas dentro de outros objetos)
+**ArtistRef / AlbumRef**
 ```json
 { "id": 7, "name": "Djavan" }
 { "id": 12, "title": "Luz" }
@@ -49,6 +73,7 @@ Endpoints fora do `SPEC.md` não entram no MVP.
 ```json
 {
   "id": 301,
+  "trackKey": "3f2a9c0e5b7d4a1c8e6f0b2d4c6a8e0f1b3d5c7a",
   "title": "Açaí",
   "artist": { "id": 7, "name": "Djavan" },
   "album": { "id": 12, "title": "Luz" },
@@ -61,39 +86,66 @@ Endpoints fora do `SPEC.md` não entram no MVP.
   "favorite": true
 }
 ```
-- `bitrate` em kbps, lido do cabeçalho (preenchido também em FLAC); `sampleRate` em Hz; `bitDepth` é `null` em formatos com perda (MP3).
-- `durationMs` vem do cabeçalho do arquivo (pode diferir alguns ms do nominal).
-- `coverUrl` é `null` se o álbum não tem capa. O front acrescenta `?size=`.
-- `favorite` é do **usuário logado**.
-- Selo de qualidade no "Agora tocando": o front monta (`FLAC · 24 bit`, `MP3 · 320 kbps`).
+- Mesmas regras do MVP para `bitrate` (kbps), `sampleRate` (Hz), `bitDepth` (`null` com perda), `coverUrl` (`null` sem capa; front acrescenta `?size=`), selo de qualidade montado pelo front.
+- `favorite` é do **usuário logado**, pela `trackKey`.
+- Só aparecem faixas de pastas **online** e habilitadas.
 
-**AlbumSummaryDto**
+**TrackSnapshot** (cópia guardada em favoritos, itens de playlist e plays, para mostrar o item mesmo sem o arquivo)
 ```json
-{
-  "id": 12, "title": "Luz",
-  "artist": { "id": 7, "name": "Djavan" },
-  "year": 1982, "trackCount": 10, "durationMs": 2580000,
-  "coverUrl": "/api/covers/12"
-}
+{ "trackKey": "3f2a…5c7a", "title": "Açaí", "artistName": "Djavan", "albumTitle": "Luz", "durationMs": 245000 }
 ```
+`albumTitle` e `durationMs` podem ser `null` em itens de playlist e plays vindos de outro aparelho.
 
-**ArtistSummaryDto**
-```json
-{ "id": 7, "name": "Djavan", "albumCount": 3, "trackCount": 34, "coverUrl": "/api/covers/12" }
-```
-`coverUrl` do artista = capa do álbum mais recente dele (não há foto de artista no MVP).
+**Resolução da chave neste aparelho.** Quando um item referencia uma `trackKey`:
+- `available: true` e `track: TrackDto` se existe faixa local (pasta online) com essa chave. Se houver mais de uma, vale a de **duração mais próxima** de `durationMs` da cópia (empate: menor `id`).
+- `available: false` e `track: null` caso contrário. O front mostra "não está neste aparelho" com os dados da cópia e não deixa tocar.
+
+**AlbumSummaryDto**, **ArtistSummaryDto**: iguais ao MVP.
 
 **PlaylistSummaryDto**
 ```json
 {
-  "id": 5, "name": "Domingo", "createdAt": "2026-12-15T21:40:00Z",
-  "trackCount": 8, "durationMs": 1960000,
+  "id": "01940f3b-1a2b-7c3d-8e4f-5a6b7c8d9e0f", "name": "Domingo", "createdAt": "2026-12-15T21:40:00Z",
+  "updatedAt": "2026-12-15T21:45:00Z",
+  "trackCount": 8, "availableCount": 7, "durationMs": 1960000,
   "coverUrls": ["/api/covers/12", "/api/covers/3"]
 }
 ```
-`coverUrls`: até 4 capas distintas, na ordem da playlist (para o mosaico).
+- `trackCount` conta todos os itens; `availableCount` só os disponíveis neste aparelho; `durationMs` soma as cópias.
+- `coverUrls`: até 4 capas distintas dos itens disponíveis, na ordem da playlist.
 
-## 3. Endpoints
+**RootDto** (pasta de música)
+```json
+{
+  "id": 1, "path": "D:\\Musicas", "label": "Músicas do HD",
+  "enabled": true, "status": "online",
+  "lastScanAt": "2026-12-16T18:00:00Z", "trackCount": 939
+}
+```
+- `status`: `online` · `offline` (pasta inacessível, ex.: HD desconectado; as faixas ficam escondidas, não apagadas).
+- `path` é absoluto e só existe aqui (e só é exposto em rotas locais).
+
+**ScanStatusDto**
+```json
+{
+  "state": "running",
+  "rootId": 1,
+  "startedAt": "2026-12-15T21:40:00Z",
+  "finishedAt": null,
+  "filesSeen": 939,
+  "filesProcessed": 12,
+  "filesSkipped": 927,
+  "filesRemoved": 0,
+  "errors": 0,
+  "lastError": null
+}
+```
+- `state`: `idle` · `running` · `failed`. `rootId`: pasta em leitura agora (`null` fora de leitura).
+- `filesProcessed` = novos ou alterados (mtime ou tamanho). Segundo scan sem mudanças: `filesProcessed: 0`.
+- `filesRemoved` = arquivos que sumiram de uma pasta **online** e saíram do catálogo.
+- Um scan só por vez no app inteiro; pedir outro enquanto roda devolve o status atual.
+
+## 3. Endpoints do app
 
 ### 3.1 Auth (`users`)
 
@@ -101,176 +153,262 @@ Endpoints fora do `SPEC.md` não entram no MVP.
 ```json
 { "username": "francisco", "password": "••••" }
 ```
-- `200` → `UserDto` + `Set-Cookie` da sessão.
-- `401` → usuário ou senha errados (mesma mensagem para os dois).
-- `400` → campo vazio.
+`200` → `UserDto` + cookie. `401` usuário ou senha errados (mesma mensagem). `400` campo vazio.
+> **Decisão pendente (Francisco):** no próprio PC, manter senha ou usar seletor de perfil sem senha. Até a resposta, **vale senha** em todo acesso. Se mudar, entra `GET /api/auth/profiles` + `POST /api/auth/select` só locais, e este contrato é atualizado.
 
-#### `POST /api/auth/logout`
-- `204`. Invalida a sessão e apaga o cookie. Sem sessão também dá `204`.
+#### `POST /api/auth/logout` · `GET /api/me`
+Iguais ao MVP (`GET /api/me` agora devolve `localAccess`).
 
-#### `GET /api/me`
-- `200` → `UserDto`. `401` sem sessão. O front usa para decidir entre tela de login e app.
-
-**Usuários**: 2 perfis criados no boot a partir da configuração (upsert por `username`, senha com BCrypt). Variáveis:
-`WATERSONG_USERS_0_USERNAME`, `WATERSONG_USERS_0_PASSWORD`, `WATERSONG_USERS_0_DISPLAY_NAME` e o mesmo com `_1_`.
-Senha nunca vai para o repositório: só no `.env`.
+**Perfis**: criados na primeira execução (§3.8). Para dev e testes, as variáveis `WATERSONG_USERS_{0,1}_USERNAME/_PASSWORD/_DISPLAY_NAME` continuam aceitas como seed (upsert por `username`); se houver seed, a primeira execução já conta como concluída.
 
 ### 3.2 Biblioteca (`library`)
 
 #### `POST /api/library/scan`
-Sem corpo. Dispara o scan em segundo plano.
-- `202` → `ScanStatusDto` com `state: "running"`.
-- Se já está rodando: `202` com o status atual (não inicia outro).
+Sem corpo. Lê **todas** as pastas habilitadas, uma por vez. `202` → `ScanStatusDto`.
 
 #### `GET /api/library/scan/status`
-`200` → **ScanStatusDto**
-```json
-{
-  "state": "idle",
-  "startedAt": "2026-12-15T21:40:00Z",
-  "finishedAt": "2026-12-15T21:41:12Z",
-  "filesSeen": 939,
-  "filesProcessed": 12,
-  "filesSkipped": 927,
-  "errors": 0,
-  "lastError": null
-}
-```
-- `state`: `idle` (nunca rodou ou terminou) · `running` · `failed`.
-- `filesProcessed` = novos ou alterados (mtime ou tamanho mudou). `filesSkipped` = sem mudança. Segundo scan sem mudanças: `filesProcessed: 0`.
-- Erro em um arquivo (tag corrompida) conta em `errors` e não para o scan.
-- Formatos lidos: `mp3`, `flac`, `m4a`, `ogg`, `opus`, `wav`.
-- Capa: embutida primeiro; senão `folder.jpg`/`cover.jpg`/`front.jpg` (sem diferenciar maiúsculas) na pasta do arquivo.
-- Artista da faixa = tag `ARTIST` (primeiro valor). Artista do álbum = `ALBUMARTIST`, senão `ARTIST`. Sem tag: `"Artista desconhecido"` / `"Álbum desconhecido"`. Título sem tag = nome do arquivo sem extensão.
-- Arquivos apagados do disco **não** são removidos do banco no MVP (ver Dúvidas no SPEC).
+`200` → `ScanStatusDto`.
+
+Regras do scanner (iguais ao MVP, salvo o indicado):
+- Formatos: `mp3`, `flac`, `m4a`, `ogg`, `opus`, `wav`. Capa: embutida; senão `folder.jpg`/`cover.jpg`/`front.jpg`.
+- Artista da faixa = `ARTIST` (primeiro valor); do álbum = `ALBUMARTIST`, senão `ARTIST`. Sem tag: `"Artista desconhecido"` / `"Álbum desconhecido"`; título = nome do arquivo.
+- Faixa única por (`rootId`, caminho relativo). Calcula e guarda `trackKey`.
+- **Novo:** pasta inacessível no início do scan → `status: offline`, nada é apagado. Ao voltar, `status: online` e as faixas reaparecem **sem reprocessar** os arquivos que não mudaram.
+- **Novo:** arquivo que sumiu de pasta online sai do catálogo (favoritos, playlists e plays ficam, pela chave).
+- O status online/offline também é verificado ao abrir o app e antes de servir o catálogo (no máximo a cada 30 s por pasta), para esconder um HD desconectado sem esperar um scan.
 
 ### 3.3 Catálogo (`catalog`)
-
-#### `GET /api/artists?page=0&size=50`
-`200` → paginado de `ArtistSummaryDto`, ordem por `sort_name`.
-
-#### `GET /api/artists/{id}`
-`200`:
-```json
-{
-  "id": 7, "name": "Djavan", "albumCount": 3, "trackCount": 34, "coverUrl": "/api/covers/12",
-  "albums": [ /* AlbumSummaryDto, por ano desc */ ],
-  "tracks": [ /* TrackDto, todas as faixas em que é o artista, por ano desc, disco, faixa */ ]
-}
-```
-`404` se não existe.
-
-#### `GET /api/albums?page=0&size=50&sort=title`
-- `sort`: `title` (padrão) · `year` (desc) · `recent` (adicionados por último, pela maior `mtime` das faixas).
-- `200` → paginado de `AlbumSummaryDto`.
-
-#### `GET /api/albums/{id}`
-`200` → `AlbumSummaryDto` + `"tracks": [TrackDto]` em ordem de disco e faixa. `404` se não existe.
-
-#### `GET /api/tracks?page=0&size=50&sort=title`
-- `sort`: `title` (padrão) · `artist` · `recent`.
-- `200` → paginado de `TrackDto`.
+Rotas, parâmetros e ordens iguais ao MVP: `GET /api/artists`, `GET /api/artists/{id}`, `GET /api/albums`, `GET /api/albums/{id}`, `GET /api/tracks`.
+- Só entram faixas de pastas online e habilitadas. Artista ou álbum sem nenhuma faixa visível não aparece e dá `404` no detalhe.
 
 #### `GET /api/search?q=coreteza&limit=10`
-`200`:
-```json
-{ "artists": [ArtistSummaryDto], "albums": [AlbumSummaryDto], "tracks": [TrackDto] }
-```
-- Tolera acento e caixa (`ws_normalize`) e erro de digitação (`pg_trgm`). Critérios de aceite: `joao` acha `João`; `Coreteza` acha `Correnteza`.
-- Prefixo também casa (`dja` acha `Djavan`), para busca enquanto digita.
-- Onde cada grupo procura:
-  - `artists`: nome do artista.
-  - `albums`: título do álbum **ou** nome do artista do álbum (`iron maiden` traz os álbuns do Iron Maiden).
-  - `tracks`: título da faixa, **ou** nome do artista da faixa, **ou** título do álbum dela (`iron maiden` traz as faixas do Iron Maiden).
-- Ordem por relevância. Casar pelo título vale mais que casar pelo artista ou pelo álbum; dentro do mesmo artista, ordem do álbum (disco, faixa). `limit` por grupo: padrão 10, máx. 50.
-- `q` vazio ou só espaços: `200` com as três listas vazias.
+Resposta e regras de onde procurar, relevância, prefixo e `limit` **iguais ao MVP**. Muda só a implementação:
+- FTS5 (`unicode61 remove_diacritics 2`, prefixos) + camada de tolerância a erro em Java (distância de edição sobre os candidatos normalizados).
+- Critérios de aceite mantidos: `joao` → `João`; `coreteza` → `Correnteza`; `dja` → `Djavan`; `iron maiden` traz álbuns e faixas do Iron Maiden.
 
 ### 3.4 Streaming e capas
-
-#### `GET /api/stream/{trackId}`
-- Sem `Range`: `200`, arquivo inteiro, `Accept-Ranges: bytes`.
-- `Range: bytes=a-b`: `206` + `Content-Range: bytes a-b/total`.
-- Range fora do arquivo: `416`. Faixa inexistente ou arquivo sumido: `404`. Sem sessão: `401`.
-- `Content-Type` pelo formato (`audio/mpeg`, `audio/flac`, `audio/mp4`, `audio/ogg`, `audio/wav`).
-- Já implementado (tarefa 2); falta só a proteção por sessão.
-
-#### `GET /api/covers/{albumId}?size=300`
-- `size` ∈ `96`, `300`, `600` (padrão `300`); outro valor → `400`.
-- `200` `image/jpeg`, miniatura quadrada gerada uma vez e guardada em cache em disco (`WATERSONG_COVER_CACHE`, padrão `./cache/covers`).
-- `Cache-Control: private, max-age=604800` + `ETag`. `404` se o álbum não tem capa.
+Iguais ao MVP: `GET /api/stream/{trackId}` (200/206/416, `Accept-Ranges`, `Content-Type` pelo formato) e `GET /api/covers/{albumId}?size=96|300|600`.
+- Faixa de pasta offline ou removida → `404`.
+- Cache de capas em `WATERSONG_DATA_DIR/covers`.
 
 ### 3.5 Histórico (`playback`)
 
 #### `POST /api/plays`
-O front envia **um registro por reprodução**, quando ela termina: fim da faixa, troca de faixa, ou `pagehide` (via `navigator.sendBeacon`, que leva o cookie).
 ```json
 { "trackId": 301, "source": "album", "startedAt": "2026-12-15T21:40:00Z", "playedMs": 183000 }
 ```
-- `source` ∈ `album` · `playlist` · `search` · `artist` · `queue`. Favoritos tocam como `playlist`; Início e "Tocados recentemente" como `queue`.
-- `playedMs` = tempo realmente ouvido (soma dos trechos tocando; avanço na barra não conta). Pode ser `0`.
-- `startedAt` opcional (padrão: agora − `playedMs`).
-- `201` → `{ "id": 9001 }`. `400` se `source` inválido ou `playedMs < 0`. `404` se a faixa não existe.
-- O usuário vem da sessão, nunca do corpo.
+- O servidor resolve `trackId` → `trackKey` + cópia e grava. Regras de `source`, `playedMs` e `startedAt` iguais ao MVP.
+- `201` → `{ "id": "01940f3c-…" }` (UUID). `400` / `404` como no MVP. Só inserção.
 
 #### `GET /api/plays/recent?limit=20`
-`200` → reproduções do usuário logado, uma por faixa (a mais recente), da mais nova para a mais velha. `limit` máx. 100.
+`200` → uma entrada por `trackKey` (a mais recente), da mais nova para a mais velha, **incluindo plays de outros aparelhos** recebidos pelo sync. `limit` máx. 100.
 ```json
-[ { "playedAt": "2026-12-15T21:40:00Z", "source": "album", "track": { /* TrackDto */ } } ]
+[ {
+  "playedAt": "2026-12-15T21:40:00Z", "source": "album",
+  "trackKey": "3f2a…5c7a", "title": "Açaí", "artistName": "Djavan", "albumTitle": "Luz", "durationMs": 245000,
+  "available": true, "track": { /* TrackDto ou null */ }
+} ]
 ```
 
 ### 3.6 Favoritos e playlists (`playlists`)
 
-#### `PUT /api/favorites/{trackId}` · `DELETE /api/favorites/{trackId}`
-- `204`, idempotentes (favoritar duas vezes não dá erro). `404` se a faixa não existe.
+#### `PUT /api/favorites/{trackKey}` · `DELETE /api/favorites/{trackKey}`
+- `204`, idempotentes.
+- `PUT` exige uma faixa local com a chave (para montar a cópia): senão `404`.
+- `DELETE` funciona mesmo sem a faixa neste aparelho (é assim que se tira um favorito "não está neste aparelho"). Vira `deleted = true`.
+- `400` se a chave não tem 40 hex.
 
 #### `GET /api/favorites`
 `200` → mais novo primeiro:
 ```json
-[ { "addedAt": "2026-12-15T21:40:00Z", "track": { /* TrackDto */ } } ]
+[ {
+  "id": "01940f3d-…", "addedAt": "2026-12-15T21:40:00Z",
+  "trackKey": "3f2a…5c7a", "title": "Açaí", "artistName": "Djavan", "albumTitle": "Luz", "durationMs": 245000,
+  "available": false, "track": null
+} ]
 ```
 
-#### `GET /api/playlists`
-`200` → `[PlaylistSummaryDto]` do usuário logado, mais nova primeiro.
-
-#### `POST /api/playlists`
-```json
-{ "name": "Domingo" }
-```
-`201` → `PlaylistSummaryDto` + header `Location`. `400` se nome vazio ou > 100 caracteres (após `trim`).
+#### `GET /api/playlists` · `POST /api/playlists` · `PATCH /api/playlists/{id}` · `DELETE /api/playlists/{id}`
+Iguais ao MVP, com `id` UUID e `PlaylistSummaryDto` novo. `DELETE` vira `deleted = true` na playlist e nos itens.
 
 #### `GET /api/playlists/{id}`
-`200` → `PlaylistSummaryDto` + `"tracks"`:
+`200` → `PlaylistSummaryDto` + `"items"`, em ordem crescente de `position`:
 ```json
-"tracks": [ { "position": 0, "track": { /* TrackDto */ } } ]
+"items": [ {
+  "id": "01940f3e-…", "position": "a0",
+  "trackKey": "3f2a…5c7a", "title": "Açaí", "artistName": "Djavan", "albumTitle": "Luz", "durationMs": 245000,
+  "available": true, "track": { /* TrackDto ou null */ }
+} ]
 ```
+- `position` é um **índice fracionário** (texto; a ordem é a ordem lexicográfica por bytes). O front nunca calcula `position`: só usa a ordem recebida.
 
-#### `PATCH /api/playlists/{id}`
-```json
-{ "name": "Domingo à tarde" }
-```
-`200` → `PlaylistSummaryDto`. Mesma validação do POST.
-
-#### `DELETE /api/playlists/{id}`
-`204`.
-
-#### `POST /api/playlists/{id}/tracks`
+#### `POST /api/playlists/{id}/items`
 ```json
 { "trackIds": [301, 302] }
 ```
-Acrescenta no fim, na ordem enviada (repetir faixa é permitido). `200` → playlist completa (mesmo corpo do GET). `400` lista vazia; `404` playlist ou alguma faixa não existe.
+Acrescenta no fim, na ordem enviada (repetir é permitido). `200` → playlist completa. `400` lista vazia; `404` playlist ou faixa inexistente.
 
-#### `DELETE /api/playlists/{id}/tracks/{position}`
-`204`. As posições seguintes descem uma (posições sempre `0..n-1` contínuas). `404` se a posição não existe.
+#### `PATCH /api/playlists/{id}/items/{itemId}`
+Move um item.
+```json
+{ "afterItemId": "01940f3e-…", "beforeItemId": null }
+```
+- Coloca o item entre `afterItemId` e `beforeItemId` (um deles pode ser `null` = início/fim; os dois `null` só em playlist de 1 item). O servidor gera a nova `position`.
+- `200` → playlist completa. `404` item/playlist inexistente; `400` se os vizinhos não são consecutivos na ordem atual.
 
-## 4. Configuração (variáveis de ambiente)
+#### `DELETE /api/playlists/{id}/items/{itemId}`
+`204`. Vira `deleted = true`; as posições dos outros não mudam. `404` se não existe.
 
+> As rotas antigas `POST /api/playlists/{id}/tracks` e `DELETE /api/playlists/{id}/tracks/{position}` **saem** na v2.
+
+### 3.7 Configurações (`settings`): todas só locais (§1.1) e com sessão
+
+#### `GET /api/settings/roots`
+`200` → `[RootDto]`, por `id`.
+
+#### `POST /api/settings/roots/pick`
+Abre o **seletor de pasta nativo do Windows** no PC e espera a escolha.
+- `200` → `{ "path": "D:\\Musicas" }`. `204` se o usuário cancelou.
+- `409` se já há um seletor aberto. `503` se o seletor não pode abrir (ex.: rodando sem área de trabalho, testes).
+- **Não** cadastra a pasta: o front chama `POST /api/settings/roots` em seguida.
+- Durante a primeira execução, funciona sem sessão.
+
+#### `POST /api/settings/roots`
+```json
+{ "path": "D:\\Musicas", "label": "Músicas do HD" }
+```
+- `label` opcional (padrão: nome da pasta). `201` → `RootDto` + `Location`; **dispara o scan** dessa pasta.
+- `400`: caminho vazio, relativo, inexistente ou não é pasta.
+- `409`: a mesma pasta, uma pasta **dentro** de outra cadastrada, ou que **contém** outra cadastrada (comparação sem diferenciar maiúsculas, após normalizar `\`/`/` e barra final).
+
+#### `DELETE /api/settings/roots/{id}`
+`204`. Tira a pasta e as faixas dela do catálogo (favoritos/playlists/plays ficam pela chave). `409` se um scan dessa pasta está rodando. `404` se não existe.
+
+#### `POST /api/settings/roots/{id}/scan`
+`202` → `ScanStatusDto` (mesma regra de um scan por vez). `404` se não existe.
+
+#### `GET /api/settings/system`
+```json
+{ "autostart": false, "port": 8090, "version": "2.0.0", "dataDir": "C:\\Users\\…\\AppData\\Local\\Watersong", "restartRequired": false }
+```
+
+#### `PATCH /api/settings/system`
+```json
+{ "autostart": true, "port": 8091 }
+```
+- Campos opcionais. `autostart` liga/desliga a entrada em `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (**só no app instalado**; em dev e testes o back usa uma implementação falsa que não toca no registro).
+- `port`: 1024–65535; vale depois de reiniciar o app (`restartRequired: true`). `400` fora da faixa.
+- `200` → objeto completo.
+
+### 3.8 Primeira execução (`setup`): só local (§1.1)
+
+#### `GET /api/setup/state`
+Sem sessão. `200` →
+```json
+{ "completed": false, "hasRoots": false, "hasProfiles": false }
+```
+O front chama isto ao abrir: `403` = acesso remoto (vai para o login); `completed: false` = assistente; `completed: true` = login/app.
+
+#### `POST /api/setup`
+Sem sessão; só enquanto `completed: false` (senão `409`).
+```json
+{
+  "roots": [ { "path": "D:\\Musicas", "label": null } ],
+  "profiles": [
+    { "username": "francisco", "displayName": "Francisco", "password": "••••" },
+    { "username": "pai", "displayName": "Pai", "password": "••••" }
+  ]
+}
+```
+- `roots`: 1 ou mais, mesmas validações de `POST /api/settings/roots`. `profiles`: 1 ou 2, `username` único (`[a-z0-9._-]{3,32}`), senha ≥ 6 caracteres.
+- Em uma transação: cria pastas e perfis, marca `completed`, **inicia a sessão do primeiro perfil** (cookie) e dispara o scan.
+- `202` → `{ "user": UserDto, "scan": ScanStatusDto }`. O assistente mostra o progresso com `GET /api/library/scan/status`.
+- `400` com `errors` por campo (ex.: `"roots[0].path"`, `"profiles[1].username"`).
+
+### 3.9 Sincronização no app (`sync`): exige sessão; vale para o **perfil logado**
+Na etapa 1 essas rotas existem só como `GET /api/sync/status` com `state: "disabled"`; o resto entra na tarefa 12.
+
+#### `GET /api/sync/status`
+```json
+{
+  "state": "idle",
+  "hubUrl": "https://hub.exemplo.com",
+  "connected": true,
+  "deviceId": "01940f40-…",
+  "lastSyncAt": "2026-12-16T18:00:00Z",
+  "pending": 3,
+  "lastError": null,
+  "nextAttemptAt": "2026-12-16T18:05:00Z"
+}
+```
+- `state`: `disabled` (sem hub) · `idle` · `running` · `offline` (sem internet/hub fora; em espera crescente) · `error` (ex.: token revogado → reconectar).
+- `pending`: linhas `dirty` do perfil.
+
+#### `POST /api/sync/connect`
+```json
+{ "hubUrl": "https://hub.exemplo.com", "username": "francisco", "password": "••••" }
+```
+- Chama `POST /hub/auth/device`, guarda o token em `sync_tokens` (protegido com DPAPI no Windows) e **adota o `userId` do hub** para o perfil local (migrando as linhas dele). Depois dispara um sync.
+- `200` → status. `400` URL inválida (exige `https://`, exceto `http://localhost`/`127.0.0.1` para testes). `401` login do hub errado. `429` limite de tentativas do hub. `502` hub inacessível.
+- `409` se o usuário do hub já está ligado a **outro** perfil local.
+
+#### `POST /api/sync/now`
+`202` → status (se já rodando, devolve o status atual). `409` se o perfil não está conectado.
+
+## 4. Hub (`apps/hub`)
+Servidor separado, na Oracle, atrás do Caddy (HTTPS). Base `/hub`. JSON `camelCase`. Mesmo formato de erro.
+Autenticação: `Authorization: Bearer <token>` (exceto `/hub/auth/device`). Token inválido ou revogado → `401`.
+
+#### `POST /hub/auth/device`
+```json
+{ "username": "francisco", "password": "••••", "deviceName": "PC da sala" }
+```
+- `200` → `{ "deviceId": "01940f40-…", "userId": "01940f3a-…", "token": "…" }`. O token é aleatório (≥ 32 bytes, base64url); o hub guarda só o hash.
+- `401` login errado. `429` depois de 5 falhas em 15 min para o mesmo `username` ou IP (`Retry-After`).
+- Usuários do hub criados por configuração (`HUB_USERS_{0,1}_*`), como os perfis do MVP.
+
+#### `POST /hub/sync/push`
+```json
+{ "changes": [ { "table": "favorites", "row": { /* ver linhas abaixo */ } } ] }
+```
+- Até 500 mudanças por lote. `200` → `{ "accepted": 3, "versionAfter": 1042 }`.
+- Para cada linha: se não existe, insere; se existe, aplica **só se** (`updatedAt`, `deviceId`) for maior que o guardado (comparação lexicográfica). Cada linha gravada ganha um novo `version` (sequência global).
+- `plays`: id repetido é ignorado. `accepted` conta todas as linhas válidas, aplicadas ou ignoradas por serem mais velhas (reenvio é seguro).
+- `row.userId` diferente do usuário do token → `403`. `table` desconhecida ou linha inválida → `400` e **nada** do lote é gravado.
+
+#### `GET /hub/sync/pull?since=1000&limit=500`
+`200` →
+```json
+{ "changes": [ { "table": "playlists", "version": 1001, "row": { } } ], "nextVersion": 1042, "hasMore": false }
+```
+- Só linhas do usuário do token com `version > since`, em ordem de `version`. `limit` máx. 500. Inclui as que o próprio aparelho enviou (aplicar é idempotente).
+- `nextVersion` = maior `version` devolvido (ou `since` se vazio). O app guarda e repete enquanto `hasMore`.
+
+### 4.1 Linhas sincronizadas
+Campos comuns: `id` (UUID v7), `userId`, `updatedAt` (**número**, ms UTC), `deleted` (bool), `deviceId`.
+| `table` | Campos próprios |
+|---|---|
+| `favorites` | `trackKey`, `title`, `artistName`, `albumTitle`, `durationMs`. Único por (`userId`, `trackKey`): favoritar de novo algo já excluído reaproveita o `id` existente quando conhecido; se dois aparelhos criarem ids diferentes para a mesma chave, o hub mantém a linha existente e aplica a regra de conflito sobre ela. |
+| `playlists` | `name`, `createdAt` (ms). |
+| `playlist_items` | `playlistId`, `trackKey`, `title`, `artistName`, `position` (texto, índice fracionário). |
+| `plays` | `trackKey`, `title`, `artistName`, `albumTitle`, `durationMs`, `startedAt` (ms), `playedMs`, `source`. Só inserção (`deleted` sempre `false`). |
+
+Regra de conflito (igual no app e no hub): vence o `updatedAt` maior; empate → maior `deviceId`. Nunca apagar linha sincronizada; excluir = `deleted: true`.
+
+## 5. Configuração (variáveis de ambiente)
+
+**App (`apps/api`)**
 | Variável | Padrão | Uso |
 |---|---|---|
-| `WATERSONG_LIBRARY_ROOT` | `./biblioteca` | Pasta raiz das músicas (no compose: `/music`, montada só leitura) |
-| `WATERSONG_COVER_CACHE` | `./cache/covers` | Miniaturas das capas |
-| `WATERSONG_USERS_{0,1}_USERNAME` / `_PASSWORD` / `_DISPLAY_NAME` | — | Os 2 perfis |
-| `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD` | ver `application.yml` | Postgres |
+| `WATERSONG_DATA_DIR` | instalado: `%LOCALAPPDATA%\Watersong`; dev: `./.data` | Banco SQLite (`watersong.db`, WAL), `covers/`, `logs/`, config. Em dev e testes, **sempre** dentro do worktree (bloco do `CLAUDE.md`). |
+| `WATERSONG_PORT` | `8090` | Porta (o valor salvo em Configurações tem prioridade). Endereço fixo `127.0.0.1`. |
+| `WATERSONG_USERS_{0,1}_USERNAME` / `_PASSWORD` / `_DISPLAY_NAME` | — | Seed opcional de perfis (dev/testes). |
 | `WATERSONG_SECURE_COOKIE` | `false` | `true` atrás de HTTPS (Tailscale) |
+| `WATERSONG_FAKE_SYSTEM` | `true` fora do app instalado | Usa implementações falsas para registro (`autostart`), seletor nativo e bandeja. |
 
-## 5. Fora do MVP (não implementar)
-Reordenar faixas da playlist, editar tags, foto de artista, rádio, recomendação, letras, apagar faixas sumidas do disco, CORS, refresh de token, registro de usuários pela tela.
+Saem: `WATERSONG_LIBRARY_ROOT` (agora `library_roots`), `WATERSONG_COVER_CACHE` (agora dentro do data dir) e `DATABASE_*`.
+
+**Hub (`apps/hub`)**: `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD`, `HUB_USERS_{0,1}_USERNAME/_PASSWORD`, `HUB_DOMAIN` (Caddy). Exemplo em `deploy/hub/.env.example`.
+
+## 6. Fora da v2 (não implementar)
+Sincronizar arquivos de áudio, editar tags, foto de artista, rádio, recomendação, letras, CORS, registro de usuários pela tela, desconectar/revogar aparelho pela tela (o hub aceita revogação manual no banco), sync no Android (etapa 3).

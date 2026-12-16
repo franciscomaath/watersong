@@ -2,6 +2,8 @@
 
 Web player de músicas da biblioteca local, com a experiência dos streamings. Escopo e tarefas: [`SPEC.md`](SPEC.md). Contrato da API: [`docs/api-contract.md`](docs/api-contract.md).
 
+> **v2 em andamento** (app Windows instalado + hub de sincronização): ver [`SPEC.md`](SPEC.md). As instruções abaixo ainda são as do MVP (Docker) e valem até o instalador ficar pronto. SPEC do MVP: [`docs/spec-mvp.md`](docs/spec-mvp.md).
+
 ## Como subir (uso normal)
 
 Requisitos: Docker Desktop ligado.
