@@ -1,6 +1,7 @@
-// Contrato §1 (regras gerais) e §3.1 (auth). Critério de pronto: "Sem login, /api/stream/* retorna 401".
+﻿// Contrato v2 §1 (regras gerais) e §3.1 (auth). Critério do MVP mantido: "Sem login, /api/stream/* retorna 401".
+// Rotas só locais (§1.1) e seletor de perfil: 01-local-only e 02-profiles.
 import { expect, test } from '@playwright/test';
-import { anon, expectProblem, loginAs } from '../support/api';
+import { anon, expectProblem, loginAs, UUID } from '../support/api';
 import { env } from '../support/env';
 
 const PROTECTED = [
@@ -17,9 +18,15 @@ const PROTECTED = [
   ['GET', '/api/plays/recent'],
   ['POST', '/api/plays'],
   ['GET', '/api/favorites'],
-  ['PUT', '/api/favorites/1'],
+  ['PUT', '/api/favorites/4ce5f936718e765102308e84c3e6670c365ca4f0'],
+  ['DELETE', '/api/favorites/4ce5f936718e765102308e84c3e6670c365ca4f0'],
   ['GET', '/api/playlists'],
   ['POST', '/api/playlists'],
+  ['GET', '/api/playlists/01940f3b-1a2b-7c3d-8e4f-5a6b7c8d9e0f'],
+  ['GET', '/api/sync/status'],
+  ['GET', '/api/settings/roots'],
+  ['GET', '/api/settings/system'],
+  ['POST', '/api/settings/import/mvp'],
   ['GET', '/api/rota-que-nao-existe'],
 ] as const;
 
@@ -53,7 +60,7 @@ test.describe('login', () => {
     const res = await ctx.post('/api/auth/login', { data: { username: u.username, password: u.password } });
     expect(res.status()).toBe(200);
     const body = await res.json();
-    expect(body).toEqual({ id: expect.any(Number), username: u.username, displayName: u.displayName });
+    expect(body).toEqual({ id: expect.stringMatching(UUID), username: u.username, displayName: u.displayName, localAccess: true });
     expect(JSON.stringify(body)).not.toMatch(/password|hash/i);
 
     const setCookie = res.headersArray().filter((h) => h.name.toLowerCase() === 'set-cookie').map((h) => h.value);

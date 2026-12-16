@@ -1,6 +1,7 @@
 {
   "generatedBy": "tests/fixtures/generate.mjs",
   "root": "tests/fixtures/library",
+  "label": "PC",
   "albums": [
     {
       "title": "Águas de Teste",
@@ -50,7 +51,8 @@
       "fileSize": 347804,
       "silence": false,
       "embeddedCover": true,
-      "tagged": true
+      "tagged": true,
+      "trackKeyNorm": "joao teste|correnteza"
     },
     {
       "relPath": "João Teste/Águas de Teste (2019)/02 Maré Alta.mp3",
@@ -71,7 +73,8 @@
       "fileSize": 170391,
       "silence": false,
       "embeddedCover": true,
-      "tagged": true
+      "tagged": true,
+      "trackKeyNorm": "joao teste|mare alta"
     },
     {
       "relPath": "João Teste/Águas de Teste (2019)/03 Remanso.mp3",
@@ -92,7 +95,8 @@
       "fileSize": 137777,
       "silence": false,
       "embeddedCover": true,
-      "tagged": true
+      "tagged": true,
+      "trackKeyNorm": "joao teste|remanso"
     },
     {
       "relPath": "João Teste/Águas de Teste (2019)/04 Cachoeira.mp3",
@@ -113,7 +117,8 @@
       "fileSize": 106014,
       "silence": false,
       "embeddedCover": true,
-      "tagged": true
+      "tagged": true,
+      "trackKeyNorm": "joao teste|cachoeira"
     },
     {
       "relPath": "Djanira Sintética/100% Ondas/1-01 Onda Longa.flac",
@@ -134,7 +139,8 @@
       "fileSize": 175704,
       "silence": false,
       "embeddedCover": false,
-      "tagged": true
+      "tagged": true,
+      "trackKeyNorm": "djanira sintetica|onda longa"
     },
     {
       "relPath": "Djanira Sintética/100% Ondas/1-02 Ressaca.flac",
@@ -155,7 +161,8 @@
       "fileSize": 203633,
       "silence": false,
       "embeddedCover": false,
-      "tagged": true
+      "tagged": true,
+      "trackKeyNorm": "djanira sintetica|ressaca"
     },
     {
       "relPath": "Djanira Sintética/100% Ondas/1-03 Espuma.flac",
@@ -176,7 +183,8 @@
       "fileSize": 89227,
       "silence": false,
       "embeddedCover": false,
-      "tagged": true
+      "tagged": true,
+      "trackKeyNorm": "djanira sintetica|espuma"
     },
     {
       "relPath": "Djanira Sintética/100% Ondas/2-01 Maresia.flac",
@@ -197,7 +205,8 @@
       "fileSize": 122638,
       "silence": false,
       "embeddedCover": false,
-      "tagged": true
+      "tagged": true,
+      "trackKeyNorm": "djanira sintetica|maresia"
     },
     {
       "relPath": "Banda Silêncio/Sem Capa [2022]/01 Pausa.mp3",
@@ -218,7 +227,8 @@
       "fileSize": 81288,
       "silence": true,
       "embeddedCover": false,
-      "tagged": true
+      "tagged": true,
+      "trackKeyNorm": "banda silencio|pausa"
     },
     {
       "relPath": "Banda Silêncio/Sem Capa [2022]/02 Eco Distante.flac",
@@ -239,7 +249,8 @@
       "fileSize": 103093,
       "silence": false,
       "embeddedCover": false,
-      "tagged": true
+      "tagged": true,
+      "trackKeyNorm": "banda silencio|eco distante"
     },
     {
       "relPath": "Banda Silêncio/Sem Capa [2022]/03 Participação.mp3",
@@ -260,7 +271,8 @@
       "fileSize": 121839,
       "silence": false,
       "embeddedCover": false,
-      "tagged": true
+      "tagged": true,
+      "trackKeyNorm": "convidada especial|participacao"
     },
     {
       "relPath": "Banda Silêncio/Sem Capa [2022]/04 Djanira.mp3",
@@ -281,7 +293,8 @@
       "fileSize": 65407,
       "silence": false,
       "embeddedCover": false,
-      "tagged": true
+      "tagged": true,
+      "trackKeyNorm": "banda silencio|djanira"
     },
     {
       "relPath": "Soltas/faixa sem tags.mp3",
@@ -302,7 +315,8 @@
       "fileSize": 80666,
       "silence": false,
       "embeddedCover": false,
-      "tagged": false
+      "tagged": false,
+      "trackKeyNorm": null
     }
   ],
   "ignoredFiles": [
