@@ -55,7 +55,8 @@ const ALBUMS = [
   },
   {
     // Álbum SEM capa, MP3 + FLAC misturados, uma faixa de silêncio,
-    // uma faixa com ARTIST diferente de ALBUMARTIST (participação).
+    // uma faixa com ARTIST diferente de ALBUMARTIST (participação) e uma faixa cujo TÍTULO é o nome
+    // de outro artista ("Djanira"): na busca, casar pelo título vem antes de casar só pelo artista.
     dir: ['Banda Silêncio', 'Sem Capa [2022]'],
     title: 'Sem Capa',
     albumArtist: 'Banda Silêncio',
@@ -66,6 +67,7 @@ const ALBUMS = [
       { file: '01 Pausa.mp3', title: 'Pausa', seconds: 5, silence: true, codec: 'mp3', bitrate: 128 },
       { file: '02 Eco Distante.flac', title: 'Eco Distante', seconds: 6, freq: 784, codec: 'flac', bits: 16, rate: 44100 },
       { file: '03 Participação.mp3', title: 'Participação', seconds: 5, freq: 880, codec: 'mp3', bitrate: 192, artist: 'Convidada Especial' },
+      { file: '04 Djanira.mp3', title: 'Djanira', seconds: 4, freq: 988, codec: 'mp3', bitrate: 128 },
     ],
   },
 ];

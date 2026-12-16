@@ -100,7 +100,7 @@ test('faixa com ARTIST ≠ ALBUMARTIST: artista da faixa é o convidado, álbum 
   expect(t.artist.name).toBe('Convidada Especial');
   const album = (await albums()).find((a) => a.id === t.album.id)!;
   expect(album.artist.name).toBe('Banda Silêncio');
-  expect(album.trackCount).toBe(3);
+  expect(album.trackCount).toBe(manifest.albums.find((a) => a.title === 'Sem Capa')!.trackCount);
 });
 
 test('arquivo sem tags: título = nome do arquivo, artista e álbum desconhecidos', async () => {
