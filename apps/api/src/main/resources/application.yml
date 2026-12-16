@@ -21,7 +21,16 @@ server:
     session:
       timeout: 30d # cookie configurado em SecurityConfig
 
+logging:
+  file:
+    name: ${watersong.data-dir}/logs/watersong.log
+  logback:
+    rollingpolicy:
+      max-file-size: 5MB
+      max-history: 7
+
 watersong:
+  version: "@project.version@"
   # Banco (SQLite), capas, logs e trava de instância. Sem a variável, usa .data/ ao lado de onde roda
   data-dir: ${WATERSONG_DATA_DIR:./.data}
   # Sistema (registro, seletor de pastas, bandeja): falso por padrao fora do app instalado
