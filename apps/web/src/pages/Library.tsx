@@ -4,6 +4,7 @@ import { AlbumCard, ArtistCard, grid, PlaylistCard } from '../components/Cards'
 import { Icon } from '../components/Icons'
 import { TLink } from '../components/TLink'
 import { Status } from '../components/PageHeader'
+import { NewPlaylistForm } from '../components/NewPlaylistForm'
 import { ScanPanel } from '../components/ScanPanel'
 
 type Chip = 'playlists' | 'albums' | 'artists'
@@ -12,14 +13,10 @@ const CHIPS: [Chip, string][] = [['playlists', 'Playlists'], ['albums', 'Álbuns
 function Playlists() {
   const playlists = usePlaylists()
   const { create } = usePlaylistActions()
-  const [name, setName] = useState('')
   return (
     <>
-      <form className="mb-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); const n = name.trim(); if (n) create.mutate(n, { onSuccess: () => setName('') }) }}>
-        <input aria-label="Nome da nova playlist" placeholder="Nova playlist" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} className="h-11 min-w-0 flex-1 rounded-lg border border-line bg-ink px-3" />
-        <button type="submit" disabled={create.isPending} className="h-11 rounded-full bg-water px-4 font-semibold text-on-water">Criar</button>
-      </form>
-      {create.isError && <p role="alert" className="mb-2 text-red-400">Não foi possível criar (nome vazio ou longo demais).</p>}
+      <NewPlaylistForm label="Nome da nova playlist" className="mb-4" pending={create.isPending} onCreate={(n) => create.mutateAsync(n)} />
+      {create.isError && <p role="alert" className="mb-2 text-red-400">Não foi possível criar (nome longo demais?).</p>}
       <TLink to="/favorites" className="mb-4 flex min-h-14 items-center gap-3 rounded-lg bg-raised px-3 font-bold hover:bg-hover"><Icon name="heart" className="text-[var(--heart)]" />Favoritos</TLink>
       <Status query={playlists}>
         {playlists.data?.length === 0 ? <p className="text-muted">Nenhuma playlist ainda.</p> : <div className={grid}>{playlists.data?.map((p) => <PlaylistCard key={p.id} playlist={p} />)}</div>}
