@@ -32,7 +32,7 @@ Senhas de teste: geradas em `tests/.env.qa` (fora do git). Backend: `cd apps/api
 | C1b | 2º scan sem mudanças não reprocessa nada | 2º scan: `filesProcessed 0`, `filesSkipped 12`; mudar o `mtime` de 1 arquivo reprocessa só ele, sem duplicar | `contract/10-scan` | ✅ |
 | C2 | Busca: `joao` → João, `Coreteza` → Correnteza | API: artista "João Teste"; Correnteza em 1º; nome do artista traz as faixas e os álbuns dele. Navegador: `coreteza`, `joao` e `joao teste` (filtros Músicas e Álbuns) na tela Buscar | `contract/30-search`, `e2e/02-fluxo` (passo busca), `e2e/05-busca-artista` | ✅ |
 | C3 | Arrastar a barra de progresso funciona (206 + Content-Range) | API: Range no meio → 206, bytes exatos, `Content-Range`; aberto e sufixo; 416 fora do arquivo. Navegador: clicar a 75% da barra → `currentTime` ~6 s e respostas 206 do `/api/stream` | `contract/40-stream`, `e2e/02-fluxo` (passo seek) | ✅ (também via nginx) |
-| C4 | iPhone (PWA): toca com tela bloqueada e controles da tela de bloqueio | Roteiro manual com o Francisco | `manual/iphone.md` | ⚠️ manual pendente (PWA servido certo; falta o iPhone) |
+| C4 | iPhone (PWA): toca com tela bloqueada e controles da tela de bloqueio | Roteiro manual com o Francisco | `manual/iphone.md` | ✅ aprovado pelo Francisco no iPhone (16/12/2026, relatado pelo Tech Lead; zoom ao tocar removido em bebec6a) |
 | C5 | Dois usuários: favoritos, playlists e histórico separados | Usuário 0 e 1 pela API: favoritos, `TrackDto.favorite`, playlist da outra → 404 em todas as rotas, `recent` separado. Navegador: desktop usa a Ana, celular a Bia | `contract/80-isolation`, `e2e/02-fluxo` | ✅ |
 | C5b | Cada reprodução gera registro em `plays` com `played_ms` | API: `POST /plays` 201; navegador: trocar de faixa envia o play da anterior com `playedMs > 0` e < duração (seek não conta); conferido na tabela `plays` | `contract/60-plays`, `e2e/02-fluxo` (passo próxima faixa) | ✅ |
 | C6 | Sem login, `/api/stream/*` → 401 | 15+ rotas protegidas sem cookie, com Range, cookie falso, cookie depois do logout | `contract/00-auth` | ✅ |
@@ -80,7 +80,7 @@ Senhas de teste: geradas em `tests/.env.qa` (fora do git). Backend: `cd apps/api
 
 | Caso | Onde | Status |
 |---|---|---|
-| iPhone PWA: instalar, tocar com tela bloqueada, controles da tela de bloqueio, Media Session | `manual/iphone.md` | ⚠️ aguardando o Francisco (roteiro com o Tech Lead) |
+| iPhone PWA: instalar, tocar com tela bloqueada, controles da tela de bloqueio, Media Session | `manual/iphone.md` | ✅ aprovado pelo Francisco (relatado pelo Tech Lead) |
 | `docker compose up` do zero | este plano, C7b | ✅ |
 
 ## 5. Bugs
