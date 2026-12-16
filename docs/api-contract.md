@@ -9,6 +9,8 @@ Endpoints fora do `SPEC.md` não entram. O contrato do MVP está no histórico d
 - Novas rotas: Configurações (`/api/settings/**`), primeira execução (`/api/setup/**`) e sincronização (`/api/sync/**`).
 - `/api/settings/**` e `/api/setup/**` são **só locais** (403 pelo Tailscale).
 - `TrackDto` ganha `trackKey`. Favoritos, playlists e plays passam a ser **por `trackKey`** e trazem uma cópia de título/artista; item sem arquivo neste aparelho vem com `available: false` e `track: null`.
+- No próprio PC, login por **seletor de perfil** sem senha (`/api/auth/profiles`, `/api/auth/select`, só locais); senha só no acesso remoto.
+- Importação única dos dados do MVP: `POST /api/settings/import/mvp`.
 - IDs de usuário, playlist, item de playlist e play viram **UUID (string)**. IDs do catálogo (faixa, álbum, artista, pasta) continuam `number`.
 - Favoritos usam `trackKey` na URL. Itens de playlist são removidos e movidos pelo `itemId`; `position` virou texto (índice fracionário).
 
@@ -20,7 +22,7 @@ Endpoints fora do `SPEC.md` não entram. O contrato do MVP está no histórico d
 | Rede | O app escuta **só em `127.0.0.1`**, porta `8090` por padrão (configurável). O celular chega via `tailscale serve`. |
 | Formato | JSON UTF-8, `camelCase`. Datas em ISO-8601 UTC (`2026-12-15T21:40:00Z`). Durações em **ms** (`durationMs`, `playedMs`). |
 | Autenticação | Sessão Spring Security em cookie `httpOnly`, `SameSite=Lax`, `Secure` quando atrás de HTTPS. Sessão de **30 dias**, persistida no **SQLite** (Spring Session JDBC, tabelas via Flyway). |
-| Rotas abertas | `POST /api/auth/login` e, **só enquanto a primeira execução não terminou** e **só localmente**, `GET /api/setup/state`, `POST /api/setup` e `POST /api/settings/roots/pick`. `GET /api/setup/state` continua aberto (local) depois disso. Todo o resto de `/api/**` (inclusive stream e capas) exige sessão. |
+| Rotas abertas | `POST /api/auth/login`; **só localmente** `GET /api/auth/profiles` e `POST /api/auth/select` (seletor de perfil, §3.1); e, **só enquanto a primeira execução não terminou** e **só localmente**, `GET /api/setup/state`, `POST /api/setup` e `POST /api/settings/roots/pick`. `GET /api/setup/state` continua aberto (local) depois disso. Todo o resto de `/api/**` (inclusive stream e capas) exige sessão. |
 | Sem sessão | `401` com corpo de erro (nunca redirect 302). |
 | Rotas só locais | Ver §1.1. Fora das condições: `403`. |
 | CSRF | Desligado (uso pessoal, cookie `SameSite=Lax`, mutações só com `Content-Type: application/json`, exceto as sem corpo). |
@@ -29,7 +31,7 @@ Endpoints fora do `SPEC.md` não entram. O contrato do MVP está no histórico d
 | IDs | Catálogo (`track`, `album`, `artist`, `root`): `number`. Usuário, playlist, item de playlist, favorito e play: `string` (UUID v7, gerado no aparelho). |
 | `trackKey` | `string`, 40 caracteres hex minúsculos (SHA-1). Regra de cálculo no `SPEC.md` (Modelo de dados). |
 
-### 1.1 Rotas só locais (`/api/settings/**`, `/api/setup/**`)
+### 1.1 Rotas só locais (`/api/settings/**`, `/api/setup/**`, `/api/auth/profiles`, `/api/auth/select`)
 Aceitas **somente** quando as duas condições valem:
 1. O cabeçalho `Host` é `localhost` ou `127.0.0.1` (com ou sem porta);
 2. a requisição **não** tem nenhum destes cabeçalhos: `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto`, `Forwarded`, nem qualquer cabeçalho que comece com `Tailscale-` (sem diferenciar maiúsculas).
@@ -154,7 +156,24 @@ O guarda roda **antes** da autenticação (um acesso remoto sem sessão recebe `
 { "username": "francisco", "password": "••••" }
 ```
 `200` → `UserDto` + cookie. `401` usuário ou senha errados (mesma mensagem). `400` campo vazio.
-> **Decisão pendente (Francisco):** no próprio PC, manter senha ou usar seletor de perfil sem senha. Até a resposta, **vale senha** em todo acesso. Se mudar, entra `GET /api/auth/profiles` + `POST /api/auth/select` só locais, e este contrato é atualizado.
+Usado no **acesso remoto** (celular via Tailscale). Também funciona localmente.
+
+**Decisão do Francisco (2026-12-16): no próprio PC, seletor de perfil sem senha.** A senha continua existindo e vale para o acesso remoto.
+
+#### `GET /api/auth/profiles`
+Só local (§1.1), sem sessão. `200` →
+```json
+[ { "id": "01940f3a-…", "username": "francisco", "displayName": "Francisco" } ]
+```
+Ordem de criação. O front, ao abrir: `GET /api/setup/state` → `200` e `completed: true` → tela "Quem está ouvindo?" com estes perfis; `403` → formulário de senha.
+
+#### `POST /api/auth/select`
+Só local (§1.1), sem sessão.
+```json
+{ "userId": "01940f3a-…" }
+```
+`200` → `UserDto` + cookie (mesma sessão de 30 dias). `404` perfil inexistente. `400` corpo inválido.
+"Trocar de perfil" no PC = `POST /api/auth/logout` e volta ao seletor.
 
 #### `POST /api/auth/logout` · `GET /api/me`
 Iguais ao MVP (`GET /api/me` agora devolve `localAccess`).
@@ -300,6 +319,25 @@ Abre o **seletor de pasta nativo do Windows** no PC e espera a escolha.
 - `port`: 1024–65535; vale depois de reiniciar o app (`restartRequired: true`). `400` fora da faixa.
 - `200` → objeto completo.
 
+#### `POST /api/settings/import/mvp`
+Importa, **uma vez**, favoritos, playlists e histórico exportados do MVP (Postgres) por `scripts/export-mvp.ps1`, que o Francisco roda. O front oferece um botão "Importar dados do MVP" em Configurações e envia o conteúdo do arquivo como corpo.
+```json
+{
+  "format": "watersong-mvp-export", "version": 1, "exportedAt": "2026-12-16T21:00:00Z",
+  "users": [ { "username": "francisco", "displayName": "Francisco" } ],
+  "favorites": [ { "username": "francisco", "createdAt": "2026-12-15T21:40:00.000Z", "title": "Açaí", "artistName": "Djavan", "albumTitle": "Luz", "durationMs": 245000 } ],
+  "playlists": [ { "username": "francisco", "name": "Domingo", "createdAt": "…", "items": [ { "title": "…", "artistName": "…", "albumTitle": "…", "durationMs": 0 } ] } ],
+  "plays": [ { "username": "francisco", "startedAt": "…", "playedMs": 183000, "source": "album", "title": "…", "artistName": "…", "albumTitle": "…", "durationMs": 245000 } ]
+}
+```
+- Perfis casados por `username` com os perfis locais; os de `username` sem perfil local são pulados e listados.
+- `trackKey` calculada no app a partir de `artistName` + `title` (mesma regra do scanner). Itens de playlist na ordem do array, com `position` fracionária gerada. `updatedAt` = `createdAt` (favoritos/playlists) ou `startedAt` (plays). Tudo entra com `dirty = true` (vai para o hub quando conectar).
+- Numa transação. `200` →
+```json
+{ "imported": { "favorites": 120, "playlists": 6, "playlistItems": 85, "plays": 4210 }, "skippedUsers": [] }
+```
+- `400` formato/versão inválidos (`format` ≠ `watersong-mvp-export` ou `version` ≠ 1). `409` se já houve uma importação (marca em `app_settings`). Corpo até 50 MB.
+
 ### 3.8 Primeira execução (`setup`): só local (§1.1)
 
 #### `GET /api/setup/state`
@@ -307,7 +345,7 @@ Sem sessão. `200` →
 ```json
 { "completed": false, "hasRoots": false, "hasProfiles": false }
 ```
-O front chama isto ao abrir: `403` = acesso remoto (vai para o login); `completed: false` = assistente; `completed: true` = login/app.
+O front chama isto ao abrir: `403` = acesso remoto (vai para o login); `completed: false` = assistente; `completed: true` = seletor de perfil (ou o app, se já houver sessão).
 
 #### `POST /api/setup`
 Sem sessão; só enquanto `completed: false` (senão `409`).
@@ -408,7 +446,7 @@ Regra de conflito (igual no app e no hub): vence o `updatedAt` maior; empate →
 
 Saem: `WATERSONG_LIBRARY_ROOT` (agora `library_roots`), `WATERSONG_COVER_CACHE` (agora dentro do data dir) e `DATABASE_*`.
 
-**Hub (`apps/hub`)**: `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD`, `HUB_USERS_{0,1}_USERNAME/_PASSWORD`, `HUB_DOMAIN` (Caddy). Exemplo em `deploy/hub/.env.example`.
+**Hub (`apps/hub`)**: `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD`, `HUB_USERS_{0,1}_USERNAME/_PASSWORD`, `HUB_DOMAIN` (Caddy; subdomínio **DuckDNS**, ex.: `watersong-xyz.duckdns.org`, decisão de 2026-12-16). Exemplo em `deploy/hub/.env.example`.
 
 ## 6. Fora da v2 (não implementar)
 Sincronizar arquivos de áudio, editar tags, foto de artista, rádio, recomendação, letras, CORS, registro de usuários pela tela, desconectar/revogar aparelho pela tela (o hub aceita revogação manual no banco), sync no Android (etapa 3).

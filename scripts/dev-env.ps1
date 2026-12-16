@@ -1,4 +1,4 @@
-# Watersong: mantém caches, temporários e dados do app dentro do workspace.
+﻿# Watersong: mantém caches, temporários e dados do app dentro do workspace.
 # Uso, no início de toda sessão de terminal, a partir da raiz do SEU worktree:
 #   . ..\watersong\scripts\dev-env.ps1      (de watersong-api, watersong-web, watersong-qa)
 #   . .\scripts\dev-env.ps1                 (de watersong)
