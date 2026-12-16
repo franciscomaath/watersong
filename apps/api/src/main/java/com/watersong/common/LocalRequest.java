@@ -14,7 +14,7 @@ public final class LocalRequest {
 
     private static final Set<String> HOSTS = Set.of("localhost", "127.0.0.1");
     private static final Set<String> PROXY_HEADERS = Set.of("x-forwarded-for", "x-forwarded-host",
-            "x-forwarded-proto", "forwarded");
+            "x-forwarded-proto", "x-forwarded-port", "x-real-ip", "forwarded", "via");
 
     private LocalRequest() {
     }
