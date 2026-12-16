@@ -74,7 +74,16 @@ class RootsApiTest extends ApiTest {
     }
 
     private void removeRoot(long id) throws Exception {
-        mvc.perform(local(delete("/api/settings/roots/" + id))).andExpect(status().isNoContent());
+        // a pasta só sai quando a leitura termina (409 enquanto lê)
+        long end = System.nanoTime() + 30_000_000_000L;
+        int code;
+        do {
+            code = mvc.perform(local(delete("/api/settings/roots/" + id))).andReturn().getResponse().getStatus();
+            if (code == 409) {
+                Thread.sleep(50);
+            }
+        } while (code == 409 && System.nanoTime() < end);
+        assertThat(code).isEqualTo(204);
     }
 
     private int tracksOf(long id) {

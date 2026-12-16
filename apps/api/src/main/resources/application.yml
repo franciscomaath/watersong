@@ -1,4 +1,7 @@
 spring:
+  web:
+    resources:
+      add-mappings: false # o front é servido por web/WebConfig
   application:
     name: watersong
   flyway:
