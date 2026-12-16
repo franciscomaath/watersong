@@ -38,6 +38,10 @@ O PWA e o áudio em segundo plano exigem HTTPS. O Tailscale resolve isso sem abr
 
 O PC precisa estar ligado e com o Docker rodando. Para parar de expor: `tailscale serve reset`.
 
+**Depois de reiniciar o PC:** os containers voltam sozinhos quando o Docker Desktop abre. Para não depender de abrir nada à mão:
+- no Docker Desktop, em Settings → General, ligue **Start Docker Desktop when you sign in to your computer**;
+- deixe o app do Tailscale abrindo com o Windows (ele fica perto do relógio). Se o endereço `https://...ts.net` parar de responder, abra o Tailscale e rode `tailscale serve --bg 8090` de novo.
+
 ## Desenvolvimento
 
 Requisitos: JDK 21, Node 22+, Docker.
