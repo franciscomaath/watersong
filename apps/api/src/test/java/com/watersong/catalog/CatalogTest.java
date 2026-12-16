@@ -84,11 +84,22 @@ class CatalogTest extends ApiTest {
     }
 
     @Test
-    @org.junit.jupiter.api.Disabled("tolerância a erro de digitação chega com a busca FTS5 (tarefa 5)")
     void searchToleratesTypos() throws Exception {
         api("/api/search?q=Coreteza")
                 .andExpect(jsonPath("$.tracks[0].title").value("Correnteza"))
                 .andExpect(jsonPath("$.tracks[0].streamUrl").exists());
+    }
+
+    @Test
+    void searchFindsThroughAccentsTyposAndWordOrder() throws Exception {
+        api("/api/search?q=joao").andExpect(jsonPath("$.artists[0].name").value("João Teste"));
+        api("/api/search?q=JOÃO").andExpect(jsonPath("$.artists[0].name").value("João Teste"));
+        api("/api/search?q=dja").andExpect(jsonPath("$.artists[0].name").value("Djanira Sintética"));
+        api("/api/search?q=djanyra").andExpect(jsonPath("$.artists[0].name").value("Djanira Sintética"));
+        api("/api/search?q=corenteza").andExpect(jsonPath("$.tracks[0].title").value("Correnteza"));
+        api("/api/search?q=correntesa").andExpect(jsonPath("$.tracks[0].title").value("Correnteza"));
+        api("/api/search?q=sintetica djanira").andExpect(jsonPath("$.artists[0].name").value("Djanira Sintética"));
+        api("/api/search?q=xyzqwk").andExpect(jsonPath("$.tracks.length()").value(0));
     }
 
     @Test

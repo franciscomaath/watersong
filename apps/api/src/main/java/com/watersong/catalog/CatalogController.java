@@ -21,8 +21,11 @@ class CatalogController {
 
     private final CatalogRepository repository;
 
-    CatalogController(CatalogRepository repository) {
+    private final SearchVocabulary vocabulary;
+
+    CatalogController(CatalogRepository repository, SearchVocabulary vocabulary) {
         this.repository = repository;
+        this.vocabulary = vocabulary;
     }
 
     @GetMapping("/artists")
@@ -72,12 +75,16 @@ class CatalogController {
         if (trimmed.length() > MAX_QUERY_LENGTH) {
             trimmed = trimmed.substring(0, MAX_QUERY_LENGTH);
         }
-        String normalized = repository.normalize(trimmed);
+        SearchQuery parsed = SearchQuery.parse(trimmed);
+        if (parsed.isEmpty()) {
+            return SearchResultDto.empty();
+        }
+        SearchQuery query = vocabulary.correct(parsed);
         int perGroup = Math.min(limit, 50);
         return new SearchResultDto(
-                repository.searchArtists(normalized, perGroup),
-                repository.searchAlbums(normalized, perGroup),
-                repository.searchTracks(user.id(), normalized, perGroup));
+                repository.searchArtists(query, perGroup),
+                repository.searchAlbums(query, perGroup),
+                repository.searchTracks(user.id(), query, perGroup));
     }
 
     private static int checkPage(int page) {

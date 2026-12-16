@@ -187,20 +187,26 @@ class CatalogRepository {
 
     // ---- busca
 
-    /** Casa por igualdade, prefixo da frase ou prefixo de uma palavra. */
-    private static final String MATCH = "(%1$s = :q OR %1$s LIKE :prefix ESCAPE '\\' OR %1$s LIKE :wordPrefix ESCAPE '\\')";
+    /** Cada palavra da busca precisa começar uma palavra de alguma das colunas (título, artista...). */
+    private static String tokenMatch(int tokens, String... columns) {
+        StringBuilder sql = new StringBuilder("(");
+        for (int i = 0; i < tokens; i++) {
+            sql.append(i == 0 ? "" : " AND ").append("(");
+            for (int c = 0; c < columns.length; c++) {
+                sql.append(c == 0 ? "" : " OR ").append(columns[c]).append(" LIKE :p").append(i)
+                        .append(" ESCAPE '\\' OR ").append(columns[c]).append(" LIKE :w").append(i).append(" ESCAPE '\\'");
+            }
+            sql.append(")");
+        }
+        return sql.append(")").toString();
+    }
+
     private static final String SCORE = """
             CASE WHEN %1$s = :q THEN 1.0
                  WHEN %1$s LIKE :prefix ESCAPE '\\' THEN 0.9
                  WHEN %1$s LIKE :wordPrefix ESCAPE '\\' THEN 0.8
-                 ELSE 0 END
+                 ELSE 0.3 END
             """;
-
-    List<ArtistSummaryDto> searchArtists(String q, int limit) {
-        return search(ARTIST_SELECT + " WHERE " + MATCH.formatted("a.name_normalized") + " AND " + ARTIST_NOT_EMPTY
-                + " ORDER BY " + SCORE.formatted("a.name_normalized") + " DESC, a.sort_name, a.id LIMIT :limit",
-                q, limit, null, ARTIST_MAPPER);
-    }
 
     /** Casar pelo artista ou pelo álbum vale menos que casar pelo título. */
     private static final String OTHER_WEIGHT = "0.6";
@@ -209,40 +215,53 @@ class CatalogRepository {
         return "(" + OTHER_WEIGHT + " * " + SCORE.formatted(column) + ")";
     }
 
+    List<ArtistSummaryDto> searchArtists(SearchQuery q, int limit) {
+        return search(ARTIST_SELECT + " WHERE " + tokenMatch(q.tokens().size(), "a.name_normalized") + " AND "
+                + ARTIST_NOT_EMPTY + " ORDER BY " + SCORE.formatted("a.name_normalized")
+                + " DESC, a.sort_name, a.id LIMIT :limit", q, limit, null, ARTIST_MAPPER);
+    }
+
     /** Álbum: pelo título ou pelo nome do artista do álbum. */
-    List<AlbumSummaryDto> searchAlbums(String q, int limit) {
+    List<AlbumSummaryDto> searchAlbums(SearchQuery q, int limit) {
         String title = "al.title_normalized";
         String artist = "aa.name_normalized";
-        return search(ALBUM_SELECT + " WHERE (" + MATCH.formatted(title) + " OR " + MATCH.formatted(artist) + ")"
+        return search(ALBUM_SELECT + " WHERE " + tokenMatch(q.tokens().size(), title, artist)
                 + ALBUM_GROUP + " ORDER BY max(" + SCORE.formatted(title) + ", " + weighted(artist) + ") DESC, "
                 + "aa.name_normalized, al.year NULLS LAST, " + title + ", al.id LIMIT :limit",
                 q, limit, null, ALBUM_MAPPER);
     }
 
-    /** Faixa: pelo título, pelo artista da faixa ou pelo título do álbum. */
-    List<TrackDto> searchTracks(String userId, String q, int limit) {
+    /** Faixa: candidatas pelo índice FTS5 (título, artista, álbum, gênero); ordem por quão bem o título/artista casa. */
+    List<TrackDto> searchTracks(String userId, SearchQuery q, int limit) {
         String title = "t.title_normalized";
         String artist = "ar.name_normalized";
         String album = "al.title_normalized";
-        return search(TRACK_SELECT + " WHERE (" + MATCH.formatted(title) + " OR " + MATCH.formatted(artist)
-                + " OR " + MATCH.formatted(album) + ")"
+        return search(TRACK_SELECT + " WHERE t.id IN (SELECT rowid FROM track_fts WHERE track_fts MATCH :fts)"
                 + " ORDER BY max(" + SCORE.formatted(title) + ", " + weighted(artist) + ", " + weighted(album)
                 + ") DESC, ar.name_normalized, " + album + ", al.id, coalesce(t.disc_no, 1), "
                 + "coalesce(t.track_no, 0), " + title + ", t.id LIMIT :limit",
                 q, limit, userId, TRACK_MAPPER);
     }
 
-    private <T> List<T> search(String sql, String normalizedQuery, int limit, String userId, RowMapper<T> mapper) {
-        String escaped = normalizedQuery.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    private <T> List<T> search(String sql, SearchQuery q, int limit, String userId, RowMapper<T> mapper) {
         JdbcClient.StatementSpec spec = jdbc.sql(sql)
-                .param("q", normalizedQuery)
-                .param("prefix", escaped + "%")
-                .param("wordPrefix", "% " + escaped + "%")
+                .param("q", q.text())
+                .param("prefix", like(q.text()) + "%")
+                .param("wordPrefix", "% " + like(q.text()) + "%")
+                .param("fts", q.ftsExpression())
                 .param("limit", limit);
+        for (int i = 0; i < q.tokens().size(); i++) {
+            spec = spec.param("p" + i, like(q.tokens().get(i)) + "%")
+                    .param("w" + i, "% " + like(q.tokens().get(i)) + "%");
+        }
         if (userId != null) {
             spec = spec.param("user", userId);
         }
         return spec.query(mapper).list();
+    }
+
+    private static String like(String text) {
+        return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     String normalize(String text) {
