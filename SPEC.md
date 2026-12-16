@@ -1,139 +1,216 @@
-# Watersong — MVP
+# Watersong — v2 (app instalado + sincronização)
+
+> O SPEC do MVP (concluído) foi arquivado em `docs/spec-mvp.md`. O que estiver lá e não for contrariado aqui continua valendo (design, protótipo, regras de UI).
+
+## 🔒 Limite de pastas (regra absoluta)
+Todo o trabalho acontece **somente** dentro de `C:\Users\francisco\Desktop\workspace`. Nenhum agente lê, cria, altera, move ou apaga **nada** fora dessa pasta, nem instala nada no computador. As regras detalhadas estão em `CLAUDE.md`, na seção "Limite de pastas", e valem acima de qualquer tarefa deste SPEC.
 
 ## Objetivo
-Web player de músicas que toca a **biblioteca local** (arquivos de áudio no PC) com a experiência dos streamings (Spotify, Apple Music). Uso pessoal por **2 pessoas** (um iPhone e um Android, além do PC), com a intenção de virar open source.
+Transformar o Watersong num **app instalado** (`.exe` no Windows, depois `.apk` no Android). Cada app toca as músicas das **pastas do próprio aparelho** e funciona **sem internet**. Um **hub na Oracle Cloud** sincroniza **só dados** (favoritos, playlists, histórico) em segundo plano, quando houver internet. O iPhone continua usando o **PWA**, servido pelo app do Windows (via Tailscale).
 
 ## Escopo
-- **Entra (MVP):**
-  - **Scanner da biblioteca:** lê a pasta raiz, extrai as tags (título, artista, álbum, ano, gênero, faixa, disco, duração, formato, bitrate) e as capas (embutida ou `folder.jpg`, em miniaturas). Na segunda leitura, processa só os arquivos novos ou alterados (pela data de modificação).
-  - **Streaming com HTTP Range:** o avanço na barra de progresso precisa funcionar.
-  - **Navegação:** Artistas → Álbuns → Músicas, com página de álbum e de artista.
-  - **Player:** fila, play/pause, anterior/próxima, avanço, aleatório, repetir, mini player e tela "Agora tocando". Controles na tela de bloqueio via Media Session API.
-  - **Busca tolerante a erro de digitação e a acentos**, em músicas, artistas e álbuns.
-  - **Favoritos** e **playlists manuais**.
-  - **2 perfis** com login.
-  - **Histórico de reprodução** gravado desde o dia 1 (é a base da recomendação futura).
-  - **PWA instalável.**
-- **Não entra (por agora):**
-  - Rádio infinita e recomendação.
-  - Playlists inteligentes por regras.
-  - Cores dinâmicas tiradas da capa.
-  - Embeddings e busca semântica.
-  - Letras, crossfade e gapless.
-  - Retrospectiva estilo "Wrapped".
-  - Armazenamento na nuvem e conversão de formato.
-  - Vários artistas por faixa: no MVP, cada faixa tem um artista principal.
+- **Etapa 1: app Windows** (o pedido do pai do Francisco)
+  - SQLite no lugar do Postgres.
+  - **Várias pastas de música**, adicionadas e removidas nas Configurações.
+  - Instalador `.exe`, ícone na bandeja, abrir junto com o Windows (opcional).
+  - Tela de primeira execução.
+  - O banco já nasce pronto para a sincronização (chave lógica + colunas de sync).
+- **Etapa 2: hub + sincronização**
+  - `apps/hub` na Oracle (Spring Boot + Postgres).
+  - Sincronização em segundo plano no app Windows.
+- **Etapa 3: Android** (desenhada aqui; as tarefas entram num SPEC próprio)
+  - Capacitor com o mesmo React, SQLite local, MediaStore e sync nativo em Kotlin (WorkManager).
+- **Não entra:**
+  - sincronizar arquivos de áudio;
+  - app nativo de iPhone;
+  - recomendação e rádio (continuam para depois).
 
 ## Stack e decisões
 | Decisão | Escolha | Por quê |
 |---|---|---|
-| Arquitetura | Servidor + cliente web (PWA) | O iPhone/Safari não lê pastas locais, e assim o histórico fica unificado entre os aparelhos |
-| Onde roda (MVP) | PC com a biblioteca. Acesso de fora via Tailscale | O PC precisa estar ligado. A migração para uma VM (Oracle Cloud) fica para depois |
-| Repositório | Monorepo: `apps/api`, `apps/web`, `docker-compose.yml` na raiz | Um lugar só; o mesmo compose roda no PC e na nuvem |
-| Back-end | Spring Boot 4 (estável mais recente) + Java 21, monólito modular | É a stack dominada pelo autor e já suporta Range |
-| Banco | PostgreSQL + `pg_trgm` + `unaccent` | Busca que tolera erro e acento ("joao" encontra "João"). O `pgvector` entra no futuro |
-| Front | React + Vite + TypeScript + Tailwind v4 | Ecossistema amplo |
-| Estado do player | Zustand | Simples, e o progresso não renderiza a tela inteira |
-| Dados da API | TanStack Query | Cache e recarga automáticos |
-| PWA | vite-plugin-pwa | App instalável no celular |
-| Áudio | Elemento `<audio>` nativo | É o mais confiável para tocar em segundo plano no iOS |
-| Autenticação | Sessão por cookie httpOnly (Spring Security) | O `<audio src>` não envia o header Authorization, então JWT no header não funciona |
-| Caminho dos arquivos | Caminho relativo à pasta raiz (configurável) | Migrar para a nuvem vira só uma troca de configuração |
-| ML (futuro) | Serviço Python separado | Só entra com os embeddings |
+| App Windows | O `apps/api` atual (Spring Boot 4 + Java 21) passa a servir também o build do `apps/web`, empacotado com **jpackage** | Reaproveita quase todo o MVP e é a stack do autor |
+| Banco local | **SQLite** (`sqlite-jdbc` + dialeto da comunidade Hibernate + Flyway), modo WAL | Instalação sem Docker e sem serviço extra |
+| Pasta de dados | `WATERSONG_DATA_DIR`; no app instalado, `%LOCALAPPDATA%\Watersong` (banco, cache de capas, logs, config) | Fora da pasta de instalação, sobrevive a atualizações |
+| Rede | Escuta só em `127.0.0.1:8090` (porta configurável). O celular acessa via `tailscale serve` | Nada exposto na rede local |
+| Janela | Abre com `msedge --app=http://localhost:8090` (janela sem barra de navegador); se falhar, o navegador padrão | O Edge existe em todo Windows; parece um programa |
+| Busca | **FTS5** (`unicode61 remove_diacritics 2`, prefixos) + **camada de tolerância a erro** em Java (distância de edição sobre os candidatos normalizados) | O SQLite não tem `pg_trgm`; mantém "joao" → "João" e "coreteza" → "Correnteza" |
+| Identidade da música | **Chave lógica** `track_key` (ver Modelo de dados) | A mesma música em FLAC no PC e em MP3 no celular é reconhecida como a mesma |
+| Sincronização | Só dados. Hub próprio (`apps/hub`): **envia → recebe**, versão sequencial no hub, vence a edição mais recente | 2 usuários e poucos dados; um sync próprio é simples e não depende de serviço externo |
+| Hub | Spring Boot + Postgres + Caddy (HTTPS automático) em Docker na VM Oracle (Always Free) | O hub precisa ficar sempre ligado; o PC não fica |
+| Login no hub | Token por aparelho e perfil, obtido uma vez com usuário/senha do hub | Separado do login local; revogável por aparelho |
+| Android (etapa 3) | Capacitor + mesmo React; camada `DataSource` local; sync em Kotlin no WorkManager (condição: rede conectada) | O JavaScript não roda com o app fechado; o WorkManager roda |
+| iPhone | Continua no PWA, servido pelo app Windows | Sem custo de conta de desenvolvedor Apple |
 
 ## Alternativas descartadas
-- **PWA puro com File System Access API**: o Safari e o Firefox não suportam.
-- **Cliente em cima do Navidrome/Subsonic**: prenderia o projeto ao modelo de dados dele.
-- **Angular**: trocado por React para facilitar.
-- **SQLite**: o Postgres oferece busca trigram e vetores sem gambiarra.
-- **JWT no header**: incompatível com `<audio src>`.
-- **Hospedagem compartilhada**: não roda um servidor ligado o tempo todo.
+- **Docker no PC do usuário:** pesado e frágil para um usuário leigo.
+- **Postgres embutido no app:** mais peso e processos para gerenciar; o SQLite resolve.
+- **Tauri 2 / Kotlin Multiplatform:** exigiriam reescrever o back-end ou a interface.
+- **Sincronizar arquivos de áudio:** exigiria armazenamento grande na nuvem.
+- **PowerSync:** mais um serviço para hospedar; o volume de dados não justifica.
+- **Hash do arquivo como identidade:** o mesmo álbum em formatos diferentes não bateria.
 
-## Design (mistura das 3 direções prototipadas)
-Os protótipos estão no canvas "Watersong — protótipos do MVP" (claude.ai). Os elementos de cada direção:
+## Modelo de dados
 
-- **Desktop (direção A, "Noturno")**
-  - Fundo escuro (`#000` / painéis `#121418`).
-  - Barra lateral com "Início", "Buscar" e "Sua biblioteca" (chips Playlists/Álbuns/Artistas e lista com miniaturas).
-  - Barra do player fixa embaixo.
-- **Celular, navegação e início (direção C, "Maré")**
-  - Barra de abas (Início · Buscar · Biblioteca) e mini player flutuante acima dela.
-  - Saudação, campo de busca, card de destaque, "Tocados recentemente" (grade de 3) e seção de playlists.
-- **Agora tocando (direção B, "Vidro")**
-  - Fundo em degradê de um tom escuro (fixo no MVP; a cor tirada da capa fica para depois).
-  - Capa grande e controles amplos.
-  - Selo de formato/qualidade (ex.: "FLAC · 24 bit").
-  - Ações inferiores: Letra, Fila.
-- **Marca**
-  - Nome **Watersong**.
-  - Logo: círculo na cor de destaque com duas ondas.
-  - Cor de destaque: água `#34d1bf`.
-- **Regras gerais**
-  - Alvos de toque ≥ 44px.
-  - Contraste de texto ≥ 4.5:1.
-  - Botões só com ícone levam `aria-label`.
+### Chave lógica da música (`track_key`)
+`track_key` = SHA-1 (hex) de `norm(artista_principal) + "|" + norm(título)`.
 
-## Modelo de dados / API
-**Tabelas**
-- `users`: id, username, password_hash, display_name
-- `artists`: id, name, sort_name, name_normalized
-- `albums`: id, title, album_artist_id, year, cover_path
-- `tracks`: id, title, album_id, artist_id, track_no, disc_no, duration_ms, genre, year, rel_path (único), file_size, mtime, format, bitrate, sample_rate, bit_depth
-- `plays`: id, user_id, track_id, started_at, played_ms, source (`album` | `playlist` | `search` | `artist` | `queue`)
-- `favorites`: user_id, track_id, created_at
-- `playlists`: id, owner_id, name, created_at
-- `playlist_tracks`: playlist_id, track_id, position
+- **`norm`:**
+  - NFKD, remove acentos, minúsculas;
+  - remove trechos entre parênteses ou colchetes **e** sufixos após " - " que contenham `remaster`, `remastered`, `remasterizado`, `deluxe`, `mono`, `stereo`, `version`/`versão` + ano, ou só um ano;
+  - remove `feat.`/`ft.`/`featuring` e o que vem depois;
+  - remove pontuação e junta espaços.
+  - **Mantém** `live`/`ao vivo`/`acoustic`/`acústico`: são versões diferentes.
+- **`artista_principal`:** o artista da faixa até o primeiro `;`, ` feat`, ` ft.` ou `/`. O `&` é mantido (ex.: "Simon & Garfunkel").
+- **Duração só desempata:** se houver mais de uma faixa local com a mesma chave, vale a de duração mais próxima.
+- Implementação com **testes de tabela** (entrada → chave esperada), incluindo exemplos com "(2015 Remaster)" e "- Remastered 2011".
 
-**Módulos do back-end** (pacote por módulo; um módulo não acessa o repositório de outro)
-- `library`: scanner, tags, capas
-- `catalog`: navegação e busca
-- `streaming`: Range
-- `playback`: plays
-- `playlists`: favoritos e playlists
-- `users`: login
+### Tabelas locais (SQLite, app Windows)
+- `library_roots`: id, path (absoluto; **único lugar** com caminho absoluto), label, enabled, status (`online` | `offline`), last_scan_at.
+- `artists`, `albums`: como no MVP.
+- `tracks`: como no MVP + `root_id`, `track_key` (indexado). Única por (`root_id`, `rel_path`).
+- `track_fts`: tabela FTS5 (título, artista, álbum, gênero) mantida pelo scanner.
+- `users`: id (UUID, igual ao do hub depois de conectado), username, password_hash, display_name.
+- `app_settings`: chave/valor (porta, abrir com Windows, URL do hub, último `version` recebido por usuário).
+- `sync_tokens`: user_id, device_id, token (protegido), hub_url.
 
-**Endpoints mínimos**
-- `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/me`
-- `POST /api/library/scan`, `GET /api/library/scan/status`
-- `GET /api/artists`, `GET /api/artists/{id}`, `GET /api/albums`, `GET /api/albums/{id}`, `GET /api/tracks`
-- `GET /api/search?q=`
-- `GET /api/stream/{trackId}` (Range), `GET /api/covers/{albumId}?size=`
-- `POST /api/plays`, `GET /api/plays/recent`
-- `PUT/DELETE /api/favorites/{trackId}`, `GET /api/favorites`
-- `GET/POST /api/playlists`, `GET/PATCH/DELETE /api/playlists/{id}`, `POST /api/playlists/{id}/tracks`, `DELETE /api/playlists/{id}/tracks/{position}`
+### Tabelas sincronizadas (iguais no local e no hub)
+Todas têm: `id` (UUID v7 gerado no aparelho), `user_id`, `updated_at` (UTC, ms), `deleted` (bool), `device_id`. No local também `dirty` (bool) e, no hub, `version` (bigint, sequência global).
+- `favorites`: único por (`user_id`, `track_key`) + cópia do título, artista, álbum e duração.
+- `playlists`: name.
+- `playlist_items`: playlist_id, `track_key` + cópia do título e artista, `position` (**índice fracionário**, texto ordenável).
+- `plays`: `track_key` + cópia, started_at, played_ms, source. **Só inserção.**
+
+Favoritos, playlists e plays passam a referenciar `track_key`, não o id local da faixa. Item cuja chave não existe no aparelho aparece como **"não está neste aparelho"**.
+
+### Regras de conflito
+- **Vence o `updated_at` maior**; em empate, o maior `device_id`.
+- Excluir = `deleted = true` (nunca apagar a linha sincronizada).
+- `plays` nunca conflitam: inserir ignorando id repetido.
+- Reenviar a mesma mudança é seguro (idempotente).
+
+## API
+
+### Novos endpoints do app (detalhar em `docs/api-contract.md`)
+- Pastas:
+  - `GET /api/settings/roots`
+  - `POST /api/settings/roots/pick`: abre o seletor nativo do Windows e retorna a pasta escolhida.
+  - `POST /api/settings/roots`
+  - `DELETE /api/settings/roots/{id}`
+  - `POST /api/settings/roots/{id}/scan`
+- Sistema: `GET/PATCH /api/settings/system` (abrir com Windows, porta, versão).
+- Sincronização: `GET /api/sync/status`, `POST /api/sync/connect` (usuário/senha do hub → token), `POST /api/sync/now`.
+- `GET /api/setup/state` e `POST /api/setup`: primeira execução.
+
+**Rotas só locais** (`/api/settings/**`, `/api/setup/**`): só aceitas quando o `Host` é `localhost`/`127.0.0.1` **e** não há `X-Forwarded-For`, `Forwarded` nem cabeçalhos `Tailscale-*`. O `tailscale serve` também chega por 127.0.0.1, então olhar o IP de origem não basta. Pelo celular, essas telas ficam ocultas e as rotas retornam 403.
+
+### Hub (`apps/hub`)
+- `POST /hub/auth/device {username, password, deviceName}` → `{deviceId, token}`
+- `POST /hub/sync/push {changes:[{table, row}]}` → `{accepted, versionAfter}`
+- `GET /hub/sync/pull?since={version}&limit=500` → `{changes, nextVersion, hasMore}`
+- Usuários do hub criados por configuração (como os perfis do MVP). Login com limite de tentativas.
+
+## Sincronização no app Windows
+1. **Quando roda:** ao abrir o app, a cada 5 min e ~30 s depois de qualquer mudança local (debounce). Só com hub configurado.
+2. **Sem internet:** tentativa com timeout curto; se falhar, espera crescente (até 30 min). Nenhum erro aparece para o usuário além do status.
+3. **Ordem:** **envia** as linhas `dirty` em lotes → marca como limpas → **recebe** desde o último `version`, em páginas, aplicando a regra de conflito → salva o novo `version`.
+4. **Status** nas Configurações: última sincronização, pendências, erro atual, botão "Sincronizar agora".
+
+## App Windows: comportamento
+- **Instalação:** jpackage, instalação por usuário (sem admin), atalho no Menu Iniciar. O `.exe` não é assinado: o README explica o aviso do SmartScreen.
+- **Instância única:** abrir de novo só traz a janela.
+- **Bandeja:** Abrir, Ler biblioteca agora, Sincronizar agora, Sair.
+- **Abrir com o Windows:** chave em `HKCU\...\Run`, ligada ou desligada nas Configurações.
+- **Primeira execução:** escolher pastas → criar os 2 perfis → ler a biblioteca (com progresso).
+- **Pastas**
+  - Pasta dentro de outra já cadastrada é recusada.
+  - Pasta indisponível (HD desconectado) fica **offline**: as faixas são escondidas, não apagadas.
+  - Remover a pasta tira as faixas do catálogo.
+  - Arquivo que sumiu de uma pasta **online** sai do catálogo no próximo scan. Favoritos, playlists e plays continuam, pela chave.
 
 ## Tarefas (em ordem)
-- [x] 1. Esqueleto do monorepo: `apps/api`, `apps/web`, `docker-compose.yml` com Postgres, migrações (Flyway) com as tabelas acima e as extensões `pg_trgm` e `unaccent`.
-- [x] 2. **Teste do iOS primeiro:** endpoint de stream com Range + página mínima com `<audio>` e Media Session. Validar no iPhone, como PWA instalado, que a música continua com a tela bloqueada e que os controles da tela de bloqueio funcionam. Se falhar, parar e registrar. *(Código pronto. Como o app completo já existe, a validação no iPhone é feita direto nele, pelo passo a passo do README. Validado pelo Francisco no iPhone em 2026-12-16; o zoom ao tocar na tela foi removido em seguida.)*
-- [x] 3. Módulo `users`: 2 usuários criados por configuração/seed, login por sessão com cookie httpOnly e todas as rotas `/api/**` protegidas (inclusive o stream).
-- [x] 4. Módulo `library`: scanner da pasta raiz, leitura incremental, tags e capas com miniaturas em cache.
-- [x] 5. Módulo `catalog`: endpoints de navegação e busca (trigram + unaccent).
-- [x] 6. Módulos `playback` (gravar plays com `played_ms` e `source`) e `playlists` (favoritos e playlists).
-- [x] 7. Web, estrutura base: layout responsivo (barra lateral no desktop, abas no celular), player com Zustand e `<audio>`, mini player, barra do player no desktop e login.
-- [x] 8. Web, telas: Início, Busca, Biblioteca, Álbum, Artista, Playlist e Agora tocando.
-- [x] 9. PWA (manifest, ícones e service worker) e Media Session completa. *(Aprovada pelo QA, com BUG-004 corrigido e verificado.)*
-- [x] 10. `docker compose up` sobe api + web + db. README com o passo a passo (pasta raiz, usuários, Tailscale).
+
+### Etapa 1: app Windows
+- [ ] 1. **Tech Lead:**
+  - mover o SPEC do MVP para `docs/spec-mvp.md`;
+  - atualizar `docs/api-contract.md` (novos endpoints, rotas só locais, `track_key` nas respostas de favoritos, playlists e plays);
+  - aplicar o novo `CLAUDE.md` e configurar os caches dentro do workspace.
+- [ ] 2. **Back:** SQLite + Flyway (novo baseline para SQLite com todas as tabelas acima, FTS5 e colunas de sync), Spring Session JDBC no SQLite e `WATERSONG_DATA_DIR`. Remover a dependência de Postgres do app.
+- [ ] 3. **Back:** `track_key` (normalização + testes de tabela) e favoritos/playlists/plays por chave; seletor de perfil local (`/api/auth/profiles`, `/api/auth/select`) e importação dos dados do MVP (`POST /api/settings/import/mvp`).
+- [ ] 4. **Back:** `library_roots`
+  - scanner de várias pastas;
+  - status offline;
+  - remoção de pasta e de arquivos sumidos;
+  - recusa de pasta dentro de outra;
+  - seletor nativo (`POST /api/settings/roots/pick`) e o guarda das rotas só locais.
+- [ ] 5. **Back:** busca FTS5 + tolerância a erro, mantendo os critérios do MVP.
+- [ ] 6. **Back:** servir o build do `apps/web` pelo próprio jar, escutar só em 127.0.0.1, porta configurável.
+- [ ] 7. **Front:**
+  - tela **Configurações** (Pastas, Sistema e uma seção Sincronização ainda desativada);
+  - **assistente de primeira execução**;
+  - estado "não está neste aparelho";
+  - ocultar configurações locais quando o acesso é remoto;
+  - refatorar o acesso a dados para uma interface **`DataSource`** (implementação HTTP hoje; a local entra na etapa 3);
+  - seletor de perfil ("Quem está ouvindo?") no acesso local e botão "Importar dados do MVP" nas Configurações.
+- [ ] 8. **Back + Tech Lead:** empacotamento
+  - jpackage (instalação por usuário);
+  - bandeja;
+  - instância única;
+  - abertura via `msedge --app`;
+  - "abrir com o Windows";
+  - logs em `WATERSONG_DATA_DIR`;
+  - script `build-installer` que gera o `.exe` dentro do workspace.
+- [ ] 9. **QA:**
+  - fixtures com **2+ pastas**;
+  - simulação de pasta offline;
+  - testes da `track_key`;
+  - regressão dos critérios do MVP com SQLite;
+  - teste das rotas só locais (incluindo cabeçalhos de proxy);
+  - roteiro manual de instalação para o Francisco rodar.
+
+### Etapa 2: hub + sincronização
+- [ ] 10. **Back:** `apps/hub`
+  - tabelas sincronizadas + `devices` + `version`;
+  - push/pull com a regra de conflito;
+  - tokens por aparelho;
+  - testes de integração (Testcontainers).
+- [ ] 11. **Tech Lead:** `deploy/hub/` (compose com hub + Postgres + Caddy, backup diário com `pg_dump`, `.env.example`) e o passo a passo de deploy na Oracle no README. **Quem executa o deploy é o Francisco.**
+- [ ] 12. **Back:** sincronizador no app Windows (agenda, debounce, espera crescente, lotes, status). **Front:** seção Sincronização (URL do hub, conectar perfil, status, "Sincronizar agora").
+- [ ] 13. **QA:**
+  - dois apps contra um hub de teste: favoritar offline nos dois e reconectar;
+  - mover itens de playlist nos dois;
+  - reenvio idempotente;
+  - plays sem duplicar;
+  - hub fora do ar → o app segue normal.
 
 ## Critérios de pronto
-- O scan de uma pasta de teste (MP3 + FLAC) popula artistas, álbuns, faixas e capas. Um segundo scan sem mudanças não reprocessa nada.
-- A busca encontra "João" com "joao" e "Coreteza" encontra "Correnteza".
-- Arrastar a barra de progresso funciona (resposta 206 com Content-Range).
-- No iPhone (PWA), a música continua com a tela bloqueada e os controles da tela de bloqueio funcionam.
-- Dois usuários têm favoritos, playlists e histórico separados. Cada reprodução gera um registro em `plays` com `played_ms`.
-- Sem login, `/api/stream/*` retorna 401.
-- Testes do back-end passando (scanner, busca, Range, auth). `docker compose up` sobe tudo do zero.
+**Etapa 1**
+- Instalado com o `.exe` num Windows limpo, sem Docker nem Java pré-instalados, abre como janela própria e mostra o assistente.
+- Duas pastas cadastradas são lidas. Desconectar uma esconde as faixas dela; reconectar traz de volta sem reler tudo.
+- Busca: "joao" → "João", "coreteza" → "Correnteza".
+- Favorito de uma faixa removida continua na lista como "não está neste aparelho".
+- Pelo Tailscale (iPhone), as Configurações não aparecem e `/api/settings/**` retorna 403.
+- Abrir o app duas vezes não cria duas instâncias. "Abrir com o Windows" liga e desliga.
+- Todos os critérios de player, stream e perfis do MVP continuam passando.
 
-## Contrato da API
-Rotas, JSON e códigos de erro: [`docs/api-contract.md`](docs/api-contract.md). Referência visual: `docs/prototipo.html`.
+**Etapa 2**
+- Favoritar offline no app A e no app B: ao voltar a internet, os dois convergem para o mesmo estado.
+- Desligar o hub não afeta nada além do status de sincronização.
+- Reenviar o mesmo lote não duplica nada.
 
-## Decisões tomadas (antes dúvidas)
-- **Tema:** escuro por padrão, com alternância para claro.
-- **Fonte:** Figtree.
-- **Card de destaque do início no MVP:** "Continuar ouvindo" (última faixa tocada). A Rádio entra na v0.2.
-- **HTTPS no celular:** `tailscale serve` (certificado da própria tailnet).
-- **Sessão:** 30 dias, persistida no Postgres (Spring Session JDBC), para não deslogar quando o PC reinicia.
+## Etapa 3 (Android): desenho, sem tarefas ainda
+- `apps/mobile` com Capacitor, empacotando o `apps/web`.
+- `LocalDataSource`:
+  - SQLite (mesmo schema das tabelas sincronizadas + catálogo);
+  - catálogo a partir do **MediaStore** (permissão `READ_MEDIA_AUDIO`);
+  - busca FTS5 + a mesma tolerância a erro em TS.
+- **Primeira tarefa da etapa:** testar o **áudio em segundo plano** com plugin nativo (notificação de mídia + tela de bloqueio). Se falhar, rever a abordagem antes de seguir.
+- Sync em Kotlin no **WorkManager** (rede conectada; periódico ≥ 15 min, mais uma execução após cada mudança), lendo o mesmo arquivo SQLite.
+
+## Decisões tomadas (Francisco, 2026-12-16)
+- **WiX:** cópia portátil do WiX 3.14 em `workspace\.tools\wix314` (o jpackage do JDK 21 exige o WiX 3). Entra no `PATH` só durante o `scripts\build-installer.ps1`.
+- **Domínio do hub:** subdomínio gratuito do **DuckDNS** (HTTPS pelo Caddy).
+- **Login no próprio PC:** **seletor de perfil sem senha** em acesso local (`/api/auth/profiles`, `/api/auth/select`, só locais). A senha continua valendo no acesso remoto (Tailscale).
+- **Dados do MVP:** **importar** favoritos, playlists e plays, uma vez. O Francisco roda `scripts\export-mvp.ps1` (gera um JSON a partir do Postgres do MVP) e importa em Configurações (`POST /api/settings/import/mvp`).
 
 ## Dúvidas em aberto
-- **Regra de "pulou":** limite de tempo (ex.: < 30 s) para classificar um play como skip na v0.2.
-- **Tamanho e formato predominante da biblioteca:** ainda não medidos (influenciam a migração para a nuvem).
-- **Arquivos apagados do disco:** no MVP ficam no banco (o stream dá 404). Remover ou esconder depois do MVP, cuidando de plays e favoritos que apontam para eles.
+- **Regra de "pulou":** continua aberta para a recomendação.

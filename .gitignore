@@ -4,6 +4,15 @@ biblioteca/
 # Segredos locais
 .env
 
+# v2: dados locais do app, instalador gerado e caches (ficam dentro do workspace, fora do git)
+.data/
+dist/
+.cache/
+
+# Hub
+apps/hub/target/
+apps/hub/.mvn/wrapper/maven-wrapper.jar
+
 # Artefatos do Playwright
 .playwright-mcp/
 
