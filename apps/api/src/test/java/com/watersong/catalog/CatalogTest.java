@@ -74,7 +74,7 @@ class CatalogTest {
             }
             Thread.sleep(50);
         }
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM tracks", Integer.class)).isEqualTo(12);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tracks", Integer.class)).isEqualTo(13);
     }
 
     private ResultActions api(String url, Object... vars) throws Exception {
@@ -105,7 +105,7 @@ class CatalogTest {
     @Test
     void searchByAlbumTitleReturnsItsTracks() throws Exception {
         api("/api/search?q=sem capa").andExpect(jsonPath("$.albums[0].title").value("Sem Capa"))
-                .andExpect(jsonPath("$.tracks.length()").value(3))
+                .andExpect(jsonPath("$.tracks.length()").value(4))
                 .andExpect(jsonPath("$.tracks[*].album.title",
                         org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is("Sem Capa"))));
     }
@@ -218,7 +218,7 @@ class CatalogTest {
         long anaId = jdbc.queryForObject("SELECT id FROM users WHERE username = 'ana'", Long.class);
         jdbc.update("INSERT INTO favorites (user_id, track_id) VALUES (?, ?) ON CONFLICT DO NOTHING", anaId, trackId);
 
-        api("/api/tracks?size=100").andExpect(jsonPath("$.total").value(12))
+        api("/api/tracks?size=100").andExpect(jsonPath("$.total").value(13))
                 .andExpect(jsonPath("$.items[?(@.title=='Correnteza')].favorite").value(true));
         mvc.perform(get("/api/tracks?size=100").cookie(beto))
                 .andExpect(jsonPath("$.items[?(@.title=='Correnteza')].favorite").value(false));

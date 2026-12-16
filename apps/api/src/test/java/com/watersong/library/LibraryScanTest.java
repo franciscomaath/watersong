@@ -101,13 +101,13 @@ class LibraryScanTest {
 
         mvc.perform(get("/api/library/scan/status").cookie(session))
                 .andExpect(jsonPath("$.state").value("idle"))
-                .andExpect(jsonPath("$.filesSeen").value(12)) // o .txt é ignorado
-                .andExpect(jsonPath("$.filesProcessed").value(12))
+                .andExpect(jsonPath("$.filesSeen").value(13)) // o .txt é ignorado
+                .andExpect(jsonPath("$.filesProcessed").value(13))
                 .andExpect(jsonPath("$.filesSkipped").value(0))
                 .andExpect(jsonPath("$.errors").value(0))
                 .andExpect(jsonPath("$.finishedAt").exists());
 
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM tracks", Integer.class)).isEqualTo(12);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tracks", Integer.class)).isEqualTo(13);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM albums", Integer.class)).isEqualTo(4);
         assertThat(jdbc.queryForObject(
                 "SELECT count(*) FROM tracks WHERE rel_path ~ '^([A-Za-z]:|/|\\\\)' OR rel_path LIKE '%\\%'",
@@ -117,7 +117,7 @@ class LibraryScanTest {
         scanAndWait();
         mvc.perform(get("/api/library/scan/status").cookie(session))
                 .andExpect(jsonPath("$.filesProcessed").value(0))
-                .andExpect(jsonPath("$.filesSkipped").value(12));
+                .andExpect(jsonPath("$.filesSkipped").value(13));
 
         // um arquivo alterado (mtime) é o único reprocessado
         Path changed = root.resolve("João Teste/Águas de Teste (2019)/02 Maré Alta.mp3");
@@ -125,8 +125,8 @@ class LibraryScanTest {
         scanAndWait();
         mvc.perform(get("/api/library/scan/status").cookie(session))
                 .andExpect(jsonPath("$.filesProcessed").value(1))
-                .andExpect(jsonPath("$.filesSkipped").value(11));
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM tracks", Integer.class)).isEqualTo(12);
+                .andExpect(jsonPath("$.filesSkipped").value(12));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tracks", Integer.class)).isEqualTo(13);
     }
 
     @Test
