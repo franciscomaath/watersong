@@ -4,6 +4,7 @@ import type { TrackDto } from '../api/types'
 import { formatTime } from '../lib/format'
 import { currentTrack, usePlayer } from '../player/store'
 import { Cover } from './Cover'
+import { NewPlaylistForm } from './NewPlaylistForm'
 import { Dialog } from './Dialog'
 import { burst } from '../lib/motion'
 import { Icon } from './Icons'
@@ -47,7 +48,6 @@ function AddDialog({ track, onClose }: { track: TrackDto; onClose: () => void })
   const playlists = usePlaylists()
   const { addTracks, create } = usePlaylistActions()
   const [done, setDone] = useState<string | null>(null)
-  const [name, setName] = useState('')
   async function add(id: number, label: string) {
     await addTracks.mutateAsync({ id, trackIds: [track.id] })
     setDone(`Adicionada a "${label}".`)
@@ -61,17 +61,7 @@ function AddDialog({ track, onClose }: { track: TrackDto; onClose: () => void })
           </li>
         ))}
       </ul>
-      <form
-        className="mt-2 flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault()
-          const n = name.trim()
-          if (n) void create.mutateAsync(n).then((p) => add(p.id, p.name))
-        }}
-      >
-        <input aria-label="Nova playlist" placeholder="Nova playlist" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} className="h-11 min-w-0 flex-1 rounded-lg border border-line bg-ink px-3" />
-        <button type="submit" className="h-11 rounded-full bg-water px-4 font-semibold text-on-water">Criar</button>
-      </form>
+      <NewPlaylistForm label="Nova playlist" className="mt-2" onCreate={(n) => create.mutateAsync(n).then((p) => add(p.id, p.name))} />
       {done && <p role="status" className="mt-2 text-sm text-accent">{done}</p>}
       {(addTracks.isError || create.isError) && <p role="alert" className="mt-2 text-sm text-red-400">Não foi possível salvar.</p>}
     </Dialog>
