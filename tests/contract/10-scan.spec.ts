@@ -8,7 +8,7 @@ import { env, manifest } from '../support/env';
 
 test.describe.configure({ mode: 'serial' });
 
-test('1º scan popula a biblioteca (12 faixas, 0 erros)', async () => {
+test('1º scan popula a biblioteca (todas as faixas do expected.json, 0 erros)', async () => {
   const ctx = await loginAs(0);
   const before = await scanStatus(ctx);
   const s = await scanAndWait(ctx);

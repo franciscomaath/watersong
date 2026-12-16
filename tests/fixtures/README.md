@@ -2,7 +2,7 @@
 
 Biblioteca pequena e sintética (tons senoidais e silêncio gerados com ffmpeg). **Nunca coloque música real aqui.**
 
-- `library/`: 3 álbuns + 1 faixa solta = **12 faixas** (7 MP3, 5 FLAC), ~1,8 MB.
+- `library/`: 3 álbuns + 1 faixa solta = **13 faixas** (8 MP3, 5 FLAC), ~1,8 MB.
 - `expected.json`: manifesto com o que o scanner deve extrair de cada arquivo (tags, formato, bit depth, duração, tamanho, capa). Os testes de contrato leem daqui.
 - `generate.mjs`: recria tudo do zero (apaga `library/` antes). Saída determinística: rodar de novo não gera diff.
 
@@ -18,7 +18,7 @@ Para usar na API: `WATERSONG_LIBRARY_ROOT=<repo>/tests/fixtures/library`.
 |---|---|
 | `João Teste/Águas de Teste (2019)/` | Artista com acento (busca `joao`), faixa **Correnteza** (busca `Coreteza`), pasta com acento e espaço, **capa embutida** 640×480 (não quadrada: testa a miniatura), MP3 320/192/128 kbps |
 | `Djanira Sintética/100% Ondas/` | Artista que começa com **Dja** (busca por prefixo), pasta com **`%`**, **FLAC 24 bit** (48 kHz e 96 kHz) e 16 bit, **2 discos** (`1-0x`, `2-01`), capa só como **`folder.jpg`** |
-| `Banda Silêncio/Sem Capa [2022]/` | Álbum **sem capa** (`coverUrl: null`, `/api/covers` → 404), MP3 + FLAC no mesmo álbum, faixa de **silêncio**, faixa com `ARTIST` ≠ `ALBUMARTIST` ("Convidada Especial") |
+| `Banda Silêncio/Sem Capa [2022]/` | Álbum **sem capa** (`coverUrl: null`, `/api/covers` → 404), MP3 + FLAC no mesmo álbum, faixa de **silêncio**, faixa com `ARTIST` ≠ `ALBUMARTIST` ("Convidada Especial"), faixa **"Djanira"** (título = nome de outro artista: casar pelo título vem antes de casar pelo artista) |
 | `Soltas/faixa sem tags.mp3` | Arquivo **sem nenhuma tag** (sem ID3): título = `faixa sem tags`, `Artista desconhecido`, `Álbum desconhecido` |
 | `Soltas/leia-me.txt` | Arquivo que não é áudio: o scanner deve ignorar |
 
@@ -37,6 +37,7 @@ Para usar na API: `WATERSONG_LIBRARY_ROOT=<repo>/tests/fixtures/library`.
 | Banda Silêncio/…/01 Pausa.mp3 | MP3 | silêncio, 128 kbps | 5 s |
 | Banda Silêncio/…/02 Eco Distante.flac | FLAC | 16 bit / 44,1 kHz | 6 s |
 | Banda Silêncio/…/03 Participação.mp3 | MP3 | artista "Convidada Especial" | 5 s |
+| Banda Silêncio/…/04 Djanira.mp3 | MP3 | 128 kbps, título igual ao nome de outro artista | 4 s |
 | Soltas/faixa sem tags.mp3 | MP3 | sem tags, sem cabeçalho Xing | ~5 s |
 
 Tags: MP3 em ID3v2.3 (`TIT2`, `TPE1`, `TPE2`, `TALB`, `TYER`, `TCON`, `TRCK` "n/total", `TPOS` "n/total"); FLAC em Vorbis comments (`TITLE`, `ARTIST`, `ALBUMARTIST`, `ALBUM`, `DATE`, `GENRE`, `TRACKNUMBER`, `TRACKTOTAL`, `DISCNUMBER`, `DISCTOTAL`).

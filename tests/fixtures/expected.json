@@ -27,7 +27,7 @@
       "genre": "Rock",
       "cover": null,
       "dir": "Banda Silêncio/Sem Capa [2022]",
-      "trackCount": 3
+      "trackCount": 4
     }
   ],
   "tracks": [
@@ -258,6 +258,27 @@
       "nominalDurationMs": 5000,
       "probedDurationMs": 5000,
       "fileSize": 121839,
+      "silence": false,
+      "embeddedCover": false,
+      "tagged": true
+    },
+    {
+      "relPath": "Banda Silêncio/Sem Capa [2022]/04 Djanira.mp3",
+      "title": "Djanira",
+      "artist": "Banda Silêncio",
+      "albumArtist": "Banda Silêncio",
+      "album": "Sem Capa",
+      "year": 2022,
+      "genre": "Rock",
+      "trackNo": 4,
+      "discNo": 1,
+      "format": "mp3",
+      "bitrateKbps": 128,
+      "sampleRate": 44100,
+      "bitDepth": null,
+      "nominalDurationMs": 4000,
+      "probedDurationMs": 4000,
+      "fileSize": 65407,
       "silence": false,
       "embeddedCover": false,
       "tagged": true

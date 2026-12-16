@@ -3,14 +3,12 @@
 Referência: **Critérios de pronto** do `SPEC.md`, contrato `docs/api-contract.md` e o visual de `docs/prototipo.html`
 (o protótipo chegou; a comparação visual entra depois do passe visual do Dev Front. Fora do MVP: cores da capa no fundo, visualizador, letras. Hoje os testes usam as regras do SPEC: sem rolagem lateral, alvos ≥ 44px, tema claro/escuro).
 
-Última rodada (fechamento): **15/12/2026**, lote `main @ 1a0f780`, banco zerado, em dois ambientes:
-- dev (API 8081 + Vite 5174): 114 passaram, 2 falharam (`tests/.work/close2-dev-run.log`);
-- `docker compose` isolado (`-p wsqa`, nginx 8091): 113 passaram, 1 pulado (reinício da API), 2 falharam (`tests/.work/close2-compose-run.log`);
-- back-end `./mvnw test` em 0e69e8f: 51 testes, 0 falhas (`tests/.work/final-mvn.log`; 420a780 só muda o web).
-As 2 falhas eram a checagem do BUG-008 (nome longo sem "…").
-Reteste do BUG-008 em `main @ 0405095` (só `NowPlaying.tsx` mudou): `e2e/01-shell` + `e2e/04-agora-tocando` em 1366px e 390px,
-14/14 no dev (`tests/.work/bug008-dev-run.log`) e 14/14 no compose `-p wsqa` (`tests/.work/bug008-compose-run.log`).
-A checagem do "…" agora é dura (`display` de bloco + `text-overflow: ellipsis`).
+Última rodada: **16/12/2026**, lote `main @ e2a4592` (inclui a busca nova, 9ca9740, e o BUG-009), banco zerado, suíte completa:
+- dev (API 8081 + Vite 5174): 133 passaram, 0 falharam (`tests/.work/busca-dev-run.log`);
+- `docker compose` isolado (`-p wsqa`, nginx 8091): 132 passaram, 1 pulado (reinício da API), 0 falharam (`tests/.work/busca-compose-run.log`);
+- os testes novos (busca pelo artista/álbum e BUG-009) falham na `main` antiga 0405095: 9 de contrato e 6 e2e (`tests/.work/busca-old-contract.log`, `busca-old-e2e.log`).
+Back-end `./mvnw test`: 54 testes, 0 falhas, segundo o Dev Back em 9ca9740 (não rodado pelo QA nesta rodada).
+Fixtures: 13 faixas (nova: "Djanira", da Banda Silêncio, para testar título antes de artista).
 Legenda: ✅ passou · ❌ falhou (bug aberto) · ⚠️ manual pendente · ⏳ ainda não implementado.
 
 ## Como rodar
@@ -30,9 +28,9 @@ Senhas de teste: geradas em `tests/.env.qa` (fora do git). Backend: `cd apps/api
 
 | # | Critério | Como verifico | Teste | Status |
 |---|---|---|---|---|
-| C1 | Scan da pasta de teste (MP3 + FLAC) popula artistas, álbuns, faixas e capas | Banco zerado → `POST /scan` → 12 faixas, 4 álbuns, 5 artistas, 0 erros; tags batem com `fixtures/expected.json`; capas embutida e `folder.jpg` em 96/300/600 | `contract/10-scan` (1º scan, tags), `contract/20-catalog`, `contract/50-covers` | ✅ |
+| C1 | Scan da pasta de teste (MP3 + FLAC) popula artistas, álbuns, faixas e capas | Banco zerado → `POST /scan` → 13 faixas, 4 álbuns, 5 artistas, 0 erros; tags batem com `fixtures/expected.json`; capas embutida e `folder.jpg` em 96/300/600 | `contract/10-scan` (1º scan, tags), `contract/20-catalog`, `contract/50-covers` | ✅ |
 | C1b | 2º scan sem mudanças não reprocessa nada | 2º scan: `filesProcessed 0`, `filesSkipped 12`; mudar o `mtime` de 1 arquivo reprocessa só ele, sem duplicar | `contract/10-scan` | ✅ |
-| C2 | Busca: `joao` → João, `Coreteza` → Correnteza | API: artista "João Teste"; Correnteza em 1º. Navegador: digitar `coreteza` e `joao` na tela Buscar | `contract/30-search`, `e2e/02-fluxo` (passo busca) | ✅ |
+| C2 | Busca: `joao` → João, `Coreteza` → Correnteza | API: artista "João Teste"; Correnteza em 1º; nome do artista traz as faixas e os álbuns dele. Navegador: `coreteza`, `joao` e `joao teste` (filtros Músicas e Álbuns) na tela Buscar | `contract/30-search`, `e2e/02-fluxo` (passo busca), `e2e/05-busca-artista` | ✅ |
 | C3 | Arrastar a barra de progresso funciona (206 + Content-Range) | API: Range no meio → 206, bytes exatos, `Content-Range`; aberto e sufixo; 416 fora do arquivo. Navegador: clicar a 75% da barra → `currentTime` ~6 s e respostas 206 do `/api/stream` | `contract/40-stream`, `e2e/02-fluxo` (passo seek) | ✅ (também via nginx) |
 | C4 | iPhone (PWA): toca com tela bloqueada e controles da tela de bloqueio | Roteiro manual com o Francisco | `manual/iphone.md` | ⚠️ manual pendente (PWA servido certo; falta o iPhone) |
 | C5 | Dois usuários: favoritos, playlists e histórico separados | Usuário 0 e 1 pela API: favoritos, `TrackDto.favorite`, playlist da outra → 404 em todas as rotas, `recent` separado. Navegador: desktop usa a Ana, celular a Bia | `contract/80-isolation`, `e2e/02-fluxo` | ✅ |
@@ -53,7 +51,7 @@ Senhas de teste: geradas em `tests/.env.qa` (fora do git). Backend: `cd apps/api
 | `GET /api/artists`, `/{id}` | paginação, ordem, "Artista desconhecido", contagens, 404, id não numérico 400 | `contract/20-catalog` | ✅ |
 | `GET /api/albums`, `/{id}` | sort title/year/recent, faixas por disco e número, `coverUrl`, "Álbum desconhecido", 404 | `contract/20-catalog` | ✅ |
 | `GET /api/tracks` | campos do TrackDto, `bitDepth` 24/16/null, bitrate de FLAC preenchido, duração ±100 ms, `size>200` → 200, `page<0`/`size<1` → 400 | `contract/10-scan`, `contract/20-catalog` | ✅ |
-| `GET /api/search` | joao, Coreteza, prefixo `dja`, acento nos 2 sentidos, `100%`, `[`, q vazio, limit 10/50 | `contract/30-search` | ✅ |
+| `GET /api/search` | joao, Coreteza, prefixo `dja`, acento nos 2 sentidos, `100%`, `[`, q vazio, limit 10/50; regra nova (9ca9740): nome do artista traz faixas e álbuns dele na ordem do álbum, título do álbum traz as faixas, título antes de artista (`djanira`), empate por artista/disco/faixa | `contract/30-search` | ✅ (relato do Francisco: "iron maiden" vinha sem músicas e álbuns; corrigido em 9ca9740) |
 | `GET /api/stream/{id}` | 200 inteiro + Accept-Ranges + MIME; 206 meio/aberto/sufixo; 416; 404 inexistente e arquivo sumido; path traversal | `contract/40-stream` | ✅ (BUG-002 corrigido; traversal: API 400, nginx normaliza e cai no index.html, nada vaza) |
 | `GET /api/covers/{id}` | 96/300/600 quadrado JPEG, padrão 300, Cache-Control + ETag + 304, size inválido 400, sem capa 404 | `contract/50-covers` | ✅ |
 | `POST /api/plays` | 201 {id}; todos os `source`; `playedMs` 0; `startedAt` opcional; 400 source inválido/negativo/ausente; 404; `userId` do corpo ignorado | `contract/60-plays` | ✅ |
@@ -74,6 +72,8 @@ Senhas de teste: geradas em `tests/.env.qa` (fora do git). Backend: `cd apps/api
 | Botão "Ler biblioteca": 202, resumo "0 novas, 0 erros.", botão volta, catálogo sem duplicar; scan sem login → 401 | `e2e/03-scan` | ✅ (Início vazio não automatizado: exige banco sem faixas) |
 | PWA: manifest com tipo e campos certos | `e2e/01-shell` | ✅ |
 | Agora tocando: fundo `inert` (fora da árvore de acessibilidade do Chrome e do Tab), controles da camada, seek, Fila por cima toca a escolhida, fechar devolve o fundo, Fila pela barra no desktop | `e2e/04-agora-tocando` | ✅ (BUG-006, BUG-007 e BUG-008 corrigidos) |
+| Busca por artista: `joao teste` com os filtros Tudo, Músicas (4 faixas na ordem) e Álbuns (abre o álbum); `djanira`: título antes de artista | `e2e/05-busca-artista` | ✅ |
+| Criar playlist com nome vazio ou só espaços: avisa, foca o campo, `aria-invalid`, não cria; com nome aparece na hora na Biblioteca e na lateral (desktop); pelo diálogo do "+" cria e adiciona a faixa | `e2e/06-playlist-nome-vazio` | ✅ (BUG-009 corrigido; toque real no iPhone com teclado aberto fica com o Francisco) |
 | Comparação visual com `docs/prototipo.html` | a fazer | ⏳ depois do passe visual do Dev Front |
 
 ## 4. Manual
@@ -95,3 +95,4 @@ Senhas de teste: geradas em `tests/.env.qa` (fora do git). Backend: `cd apps/api
 | [BUG-006](bugs/BUG-006-link-artista-agora-tocando-28px.md) link do artista no Agora tocando com 28px | Dev Front | ✅ corrigido, verificado em 1a0f780 |
 | [BUG-007](bugs/BUG-007-esc-fecha-fila-e-agora-tocando.md) Esc com a Fila aberta fecha também o Agora tocando | Dev Front | ✅ corrigido, verificado em 1a0f780 |
 | [BUG-008](bugs/BUG-008-artista-longo-sem-reticencias.md) nome longo de artista no Agora tocando cortado sem "…" | Dev Front | ✅ corrigido, verificado em 0405095 |
+| [BUG-009](bugs/BUG-009-playlist-nome-vazio-sem-aviso.md) "Criar" playlist com nome vazio não fazia nada nem avisava (relato do Francisco) | Dev Front | ✅ corrigido, verificado em e2a4592 |
