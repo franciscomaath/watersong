@@ -1,5 +1,6 @@
 package com.watersong.users;
 
+import com.watersong.common.LocalRequest;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -11,10 +12,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
-import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -30,10 +28,11 @@ class AuthController {
     }
 
     private final AuthenticationManager authenticationManager;
-    private final SecurityContextRepository contextRepository = new HttpSessionSecurityContextRepository();
+    private final SessionStarter sessions;
 
-    AuthController(AuthenticationManager authenticationManager) {
+    AuthController(AuthenticationManager authenticationManager, SessionStarter sessions) {
         this.authenticationManager = authenticationManager;
+        this.sessions = sessions;
     }
 
     @PostMapping("/api/auth/login")
@@ -45,18 +44,9 @@ class AuthController {
         } catch (AuthenticationException e) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuário ou senha inválidos");
         }
-        AuthenticatedUser user = ((AuthenticatedUser) authentication.getPrincipal()).withoutPassword();
-
-        // novo id de sessão a cada login (evita fixação de sessão)
-        if (request.getSession(false) != null) {
-            request.changeSessionId();
-        }
-        SecurityContext context = SecurityContextHolder.createEmptyContext();
-        context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
-                user, null, user.getAuthorities()));
-        SecurityContextHolder.setContext(context);
-        contextRepository.saveContext(context, request, response);
-        return UserDto.of(user);
+        AuthenticatedUser user = (AuthenticatedUser) authentication.getPrincipal();
+        sessions.start(user, request, response);
+        return UserDto.of(user, LocalRequest.isLocal(request));
     }
 
     @PostMapping("/api/auth/logout")
@@ -70,7 +60,7 @@ class AuthController {
     }
 
     @GetMapping("/api/me")
-    UserDto me(@AuthenticationPrincipal AuthenticatedUser user) {
-        return UserDto.of(user);
+    UserDto me(@AuthenticationPrincipal AuthenticatedUser user, HttpServletRequest request) {
+        return UserDto.of(user, LocalRequest.isLocal(request));
     }
 }

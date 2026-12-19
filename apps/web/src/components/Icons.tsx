@@ -22,6 +22,9 @@ const P = {
   edit: <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />,
   logout: <path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9" />,
   music: <path d="M9 18V5l11-2v13M9 18a3 3 0 1 1-3-3M20 16a3 3 0 1 1-3-3" />,
+  gear: (<><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" /></>),
+  folder: <path d="M3 6h6l2 2h10v11H3z" />,
+  cloudOff: (<><path d="M7 18h10a4 4 0 0 0 .8-7.9A6 6 0 0 0 6.3 9 4.5 4.5 0 0 0 7 18z" /><path d="m3 3 18 18" /></>),
 } as const
 
 export type IconName = keyof typeof P

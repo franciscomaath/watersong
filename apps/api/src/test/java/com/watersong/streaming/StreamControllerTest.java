@@ -5,15 +5,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.watersong.support.PostgresTestcontainer;
-import com.watersong.support.Sessions;
-import jakarta.servlet.http.Cookie;
+import com.watersong.support.ApiTest;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.Instant;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -27,37 +26,24 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest
-@AutoConfigureMockMvc
-@Import(PostgresTestcontainer.class)
-class StreamControllerTest {
+class StreamControllerTest extends ApiTest {
 
     private static final int SIZE = 100;
 
-    @TempDir
-    static Path root;
-
-    @DynamicPropertySource
-    static void libraryRoot(DynamicPropertyRegistry registry) {
-        registry.add("watersong.library.root", () -> root.toString());
-    }
-
-    @Autowired
-    MockMvc mvc;
-
-    @Autowired
-    JdbcTemplate jdbc;
-
-    private Cookie session;
+    private Path root;
     private byte[] content;
     private long trackId;
+    private long rootId;
 
     @BeforeEach
     void setUp() throws Exception {
-        session = Sessions.login(mvc, Sessions.ANA);
-        jdbc.update("DELETE FROM tracks");
+        root = Files.createTempDirectory(Path.of("target"), "stream-root").toAbsolutePath();
+        jdbc.update("DELETE FROM library_roots");
         jdbc.update("DELETE FROM albums");
         jdbc.update("DELETE FROM artists");
+        jdbc.update("INSERT INTO library_roots (path, path_key, label, enabled, status) VALUES (?,?,?,1,'online')",
+                root.toAbsolutePath().toString(), root.toAbsolutePath().toString().toLowerCase(), "Stream");
+        rootId = jdbc.queryForObject("SELECT id FROM library_roots", Long.class);
 
         content = new byte[SIZE];
         for (int i = 0; i < SIZE; i++) {
@@ -69,8 +55,15 @@ class StreamControllerTest {
         trackId = insertTrack("100% Jean-Michel/02 - Équinoxe (Pt. 4).mp3", "mp3");
     }
 
+    @AfterEach
+    void restore() {
+        jdbc.update("DELETE FROM library_roots");
+        jdbc.update("DELETE FROM albums");
+        jdbc.update("DELETE FROM artists");
+    }
+
     private MockHttpServletRequestBuilder stream(Object id) {
-        return get("/api/stream/{id}", id).cookie(session);
+        return get("/api/stream/{id}", id).cookie(ana);
     }
 
     @Test
@@ -126,7 +119,7 @@ class StreamControllerTest {
 
     @Test
     void pathEscapingTheRootReturns404() throws Exception {
-        Path outside = Files.createTempFile("outside", ".mp3");
+        Path outside = Files.createTempFile(root.getParent(), "outside", ".mp3");
         try {
             Files.write(outside, content);
             String escaping = "../" + outside.getFileName();
@@ -140,15 +133,16 @@ class StreamControllerTest {
     }
 
     private long insertTrack(String relPath, String format) {
-        Long artistId = jdbc.queryForObject("""
-                INSERT INTO artists (name, sort_name, name_normalized) VALUES ('A', 'A', 'a')
-                ON CONFLICT (name_normalized) DO UPDATE SET name = 'A' RETURNING id
-                """, Long.class);
-        Long albumId = jdbc.queryForObject(
-                "INSERT INTO albums (title, album_artist_id) VALUES ('Al', ?) RETURNING id", Long.class, artistId);
-        return jdbc.queryForObject("""
-                INSERT INTO tracks (title, album_id, artist_id, rel_path, file_size, mtime, format)
-                VALUES ('T', ?, ?, ?, ?, ?, ?) RETURNING id
-                """, Long.class, albumId, artistId, relPath, (long) SIZE, Timestamp.from(Instant.now()), format);
+        jdbc.update("INSERT OR IGNORE INTO artists (name, sort_name, name_normalized) VALUES ('A', 'A', 'a')");
+        long artistId = jdbc.queryForObject("SELECT id FROM artists WHERE name_normalized = 'a'", Long.class);
+        jdbc.update("INSERT INTO albums (title, title_normalized, album_artist_id) VALUES ('Al', 'al', ?)", artistId);
+        long albumId = jdbc.queryForObject("SELECT max(id) FROM albums", Long.class);
+        jdbc.update("""
+                INSERT INTO tracks (root_id, title, title_normalized, album_id, artist_id, rel_path, file_size, mtime,
+                                    format, track_key)
+                VALUES (?, 'T', 't', ?, ?, ?, ?, ?, ?, ?)
+                """, rootId, albumId, artistId, relPath, (long) SIZE, System.currentTimeMillis(), format,
+                "a".repeat(40));
+        return jdbc.queryForObject("SELECT max(id) FROM tracks", Long.class);
     }
 }

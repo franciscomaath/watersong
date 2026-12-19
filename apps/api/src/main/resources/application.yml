@@ -1,32 +1,39 @@
 spring:
+  web:
+    resources:
+      add-mappings: false # o front é servido por web/WebConfig
   application:
     name: watersong
-  datasource:
-    url: ${DATABASE_URL:jdbc:postgresql://localhost:5433/watersong}
-    username: ${DATABASE_USER:watersong}
-    password: ${DATABASE_PASSWORD:watersong}
-  jpa:
-    open-in-view: false
-    hibernate:
-      ddl-auto: validate # o Flyway é o dono do schema
   flyway:
     enabled: true
   session:
     timeout: 30d
     jdbc:
-      initialize-schema: never # a tabela vem da migração V2
+      initialize-schema: never # as tabelas vêm da migração V2
   mvc:
     problemdetails:
       enabled: true
 
 server:
+  address: 127.0.0.1 # só o próprio computador; o celular chega via tailscale serve
+  port: ${WATERSONG_PORT:8090}
   servlet:
     session:
       timeout: 30d # cookie configurado em SecurityConfig
 
+logging:
+  file:
+    name: ${watersong.data-dir}/logs/watersong.log
+  logback:
+    rollingpolicy:
+      max-file-size: 5MB
+      max-history: 7
+
 watersong:
+  version: "@project.version@"
+  # Banco (SQLite), capas, logs e trava de instância. Sem a variável, usa .data/ ao lado de onde roda
+  data-dir: ${WATERSONG_DATA_DIR:./.data}
+  # Sistema (registro, seletor de pastas, bandeja): falso por padrao fora do app instalado
+  fake-system: ${WATERSONG_FAKE_SYSTEM:true}
   library:
-    # Caminhos gravados no banco são sempre relativos a esta pasta
-    root: ${WATERSONG_LIBRARY_ROOT:./biblioteca}
-    # Miniaturas das capas (geradas uma vez)
-    cover-cache: ${WATERSONG_COVER_CACHE:./cache/covers}
+    watch-seconds: 30

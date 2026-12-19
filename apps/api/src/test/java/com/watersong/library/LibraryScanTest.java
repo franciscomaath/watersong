@@ -7,9 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.watersong.support.Fixtures;
-import com.watersong.support.PostgresTestcontainer;
-import com.watersong.support.Sessions;
-import jakarta.servlet.http.Cookie;
+import com.watersong.support.ApiTest;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -24,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -37,69 +36,40 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** Scanner contra as fixtures do QA (tests/fixtures/library), copiadas para uma pasta temporária. */
-@SpringBootTest
-@AutoConfigureMockMvc
-@Import(PostgresTestcontainer.class)
-class LibraryScanTest {
+class LibraryScanTest extends ApiTest {
 
-    @TempDir
-    static Path root;
-
-    @TempDir
-    static Path cache;
-
-    @DynamicPropertySource
-    static void properties(DynamicPropertyRegistry registry) {
-        registry.add("watersong.library.root", () -> root.toString());
-        registry.add("watersong.library.cover-cache", () -> cache.toString());
-    }
-
-    @BeforeAll
-    static void copyFixtures() throws IOException {
-        Fixtures.copyTo(root);
-    }
-
-    @Autowired
-    MockMvc mvc;
-
-    @Autowired
-    JdbcTemplate jdbc;
-
-    private Cookie session;
+    private Path root;
+    private Path cache;
 
     @BeforeEach
     void setUp() throws Exception {
-        session = Sessions.login(mvc, Sessions.ANA);
-        jdbc.update("DELETE FROM tracks");
+        jdbc.update("DELETE FROM library_roots"); // faixas caem em cascata
         jdbc.update("DELETE FROM albums");
         jdbc.update("DELETE FROM artists");
+        root = Files.createTempDirectory(Path.of("target"), "scan-root").toAbsolutePath();
+        Fixtures.copyTo(root);
+        cache = DATA_DIR.resolve("covers");
+        jdbc.update("INSERT INTO library_roots (path, path_key, label, enabled, status) VALUES (?,?,?,1,'online')",
+                root.toString(), root.toString().toLowerCase(), "Scan");
     }
 
-    private void scanAndWait() throws Exception {
-        mvc.perform(post("/api/library/scan").cookie(session)).andExpect(status().isAccepted());
-        long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
-        while (System.nanoTime() < deadline) {
-            String state = jdbcState();
-            if (!state.equals("running")) {
-                return;
-            }
-            Thread.sleep(50);
-        }
-        throw new AssertionError("scan não terminou");
+    @AfterEach
+    void restore() {
+        jdbc.update("DELETE FROM library_roots");
     }
 
     private String jdbcState() throws Exception {
-        String body = mvc.perform(get("/api/library/scan/status").cookie(session))
+        String body = mvc.perform(get("/api/library/scan/status").cookie(ana))
                 .andReturn().getResponse().getContentAsString();
         return body.replaceAll(".*\"state\":\"(\\w+)\".*", "$1");
     }
 
     @Test
     void scansFixturesIncrementallyAndStoresOnlyRelativePaths() throws Exception {
-        mvc.perform(get("/api/library/scan/status").cookie(session)).andExpect(status().isOk());
+        mvc.perform(get("/api/library/scan/status").cookie(ana)).andExpect(status().isOk());
         scanAndWait();
 
-        mvc.perform(get("/api/library/scan/status").cookie(session))
+        mvc.perform(get("/api/library/scan/status").cookie(ana))
                 .andExpect(jsonPath("$.state").value("idle"))
                 .andExpect(jsonPath("$.filesSeen").value(13)) // o .txt é ignorado
                 .andExpect(jsonPath("$.filesProcessed").value(13))
@@ -110,12 +80,16 @@ class LibraryScanTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tracks", Integer.class)).isEqualTo(13);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM albums", Integer.class)).isEqualTo(4);
         assertThat(jdbc.queryForObject(
-                "SELECT count(*) FROM tracks WHERE rel_path ~ '^([A-Za-z]:|/|\\\\)' OR rel_path LIKE '%\\%'",
+                "SELECT count(*) FROM tracks WHERE substr(rel_path, 2, 1) = ':' OR rel_path LIKE '/%' OR instr(rel_path, char(92)) > 0",
                 Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tracks WHERE track_key NOT GLOB '[0-9a-f]*' OR length(track_key) <> 40",
+                Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM track_fts", Integer.class)).isEqualTo(13);
+        assertThat(jdbc.queryForObject("SELECT last_scan_at FROM library_roots", Long.class)).isNotNull();
 
         // segundo scan sem mudanças: nada reprocessado
         scanAndWait();
-        mvc.perform(get("/api/library/scan/status").cookie(session))
+        mvc.perform(get("/api/library/scan/status").cookie(ana))
                 .andExpect(jsonPath("$.filesProcessed").value(0))
                 .andExpect(jsonPath("$.filesSkipped").value(13));
 
@@ -123,7 +97,7 @@ class LibraryScanTest {
         Path changed = root.resolve("João Teste/Águas de Teste (2019)/02 Maré Alta.mp3");
         Files.setLastModifiedTime(changed, FileTime.fromMillis(System.currentTimeMillis() + 60_000));
         scanAndWait();
-        mvc.perform(get("/api/library/scan/status").cookie(session))
+        mvc.perform(get("/api/library/scan/status").cookie(ana))
                 .andExpect(jsonPath("$.filesProcessed").value(1))
                 .andExpect(jsonPath("$.filesSkipped").value(12));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tracks", Integer.class)).isEqualTo(13);
@@ -148,7 +122,7 @@ class LibraryScanTest {
         assertThat(mp3).containsEntry("format", "mp3").containsEntry("bitrate", 320)
                 .containsEntry("sample_rate", 44100).containsEntry("genre", "MPB");
         assertThat(mp3.get("bit_depth")).isNull();
-        assertThat((Long) mp3.get("duration_ms")).isBetween(7900L, 8100L);
+        assertThat(((Number) mp3.get("duration_ms")).longValue()).isBetween(7900L, 8100L);
 
         // 2 discos
         assertThat(jdbc.queryForObject(
@@ -183,7 +157,7 @@ class LibraryScanTest {
 
         for (long album : List.of(embedded, folder)) {
             for (int size : List.of(96, 300, 600)) {
-                byte[] jpeg = mvc.perform(get("/api/covers/{id}?size={s}", album, size).cookie(session))
+                byte[] jpeg = mvc.perform(get("/api/covers/{id}?size={s}", album, size).cookie(ana))
                         .andExpect(status().isOk())
                         .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
                                 .header().string("Content-Type", "image/jpeg"))
@@ -197,17 +171,17 @@ class LibraryScanTest {
         }
         // tamanho padrão é 300
         BufferedImage def = ImageIO.read(new ByteArrayInputStream(
-                mvc.perform(get("/api/covers/{id}", embedded).cookie(session))
+                mvc.perform(get("/api/covers/{id}", embedded).cookie(ana))
                         .andReturn().getResponse().getContentAsByteArray()));
         assertThat(def.getWidth()).isEqualTo(300);
 
-        mvc.perform(get("/api/covers/{id}", none).cookie(session)).andExpect(status().isNotFound());
-        mvc.perform(get("/api/covers/{id}?size=123", embedded).cookie(session)).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/covers/{id}", none).cookie(ana)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/covers/{id}?size=123", embedded).cookie(ana)).andExpect(status().isBadRequest());
         mvc.perform(get("/api/covers/{id}", embedded)).andExpect(status().isUnauthorized());
 
         // o cache apagado é regenerado a partir da origem
         deleteRecursively(cache.resolve(Long.toString(embedded)));
-        mvc.perform(get("/api/covers/{id}?size=96", embedded).cookie(session)).andExpect(status().isOk());
+        mvc.perform(get("/api/covers/{id}?size=96", embedded).cookie(ana)).andExpect(status().isOk());
     }
 
     @Test

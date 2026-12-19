@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- O driver do SQLite devolve o código 19 (CONSTRAINT) para unique/check/FK; sem isto o Spring não traduz o erro. -->
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:schemaLocation="http://www.springframework.org/schema/beans https://www.springframework.org/schema/beans/spring-beans.xsd">
+    <bean id="SQLite" class="org.springframework.jdbc.support.SQLErrorCodes">
+        <property name="databaseProductNames">
+            <list>
+                <value>SQLite</value>
+            </list>
+        </property>
+        <property name="dataIntegrityViolationCodes">
+            <value>19</value>
+        </property>
+    </bean>
+</beans>

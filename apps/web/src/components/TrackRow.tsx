@@ -24,7 +24,7 @@ export function FavButton({ track, className = '' }: { track: TrackDto; classNam
           burst(e.currentTarget)
           e.currentTarget.classList.add('pop')
         }
-        toggle.mutate({ track, favorite: !fav })
+        toggle.mutate({ trackKey: track.trackKey, favorite: !fav })
       }}
     >
       <Icon name="heart" />
@@ -48,7 +48,7 @@ function AddDialog({ track, onClose }: { track: TrackDto; onClose: () => void })
   const playlists = usePlaylists()
   const { addTracks, create } = usePlaylistActions()
   const [done, setDone] = useState<string | null>(null)
-  async function add(id: number, label: string) {
+  async function add(id: string, label: string) {
     await addTracks.mutateAsync({ id, trackIds: [track.id] })
     setDone(`Adicionada a "${label}".`)
   }

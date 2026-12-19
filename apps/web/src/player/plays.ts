@@ -1,7 +1,5 @@
 import type { PlayRequest, PlaySource, TrackDto } from '../api/types'
-import { api } from '../api/client'
-import { queryClient } from '../api/queryClient'
-import { recentPlaysKey } from '../api/queries'
+import { recordPlay, recordPlayOnUnload } from '../api/queries'
 
 // Um registro por reprodução (contrato 3.5). `playedMs` soma só os trechos em que
 // o áudio realmente tocou (relógio de parede), então pular na barra não conta.
@@ -54,9 +52,7 @@ function takeSession(): PlayRequest | null {
 export function finishPlay() {
   const body = takeSession()
   if (!body) return
-  api
-    .post<{ id: number }>('/plays', body)
-    .then(() => queryClient.invalidateQueries({ queryKey: recentPlaysKey }))
+  recordPlay(body)
     .catch(() => {
       // histórico é best-effort; não interrompe a música
     })
@@ -66,6 +62,5 @@ export function finishPlay() {
 export function finishPlayBeacon() {
   const body = takeSession()
   if (!body) return
-  const blob = new Blob([JSON.stringify(body)], { type: 'application/json' })
-  navigator.sendBeacon('/api/plays', blob)
+  recordPlayOnUnload(body)
 }

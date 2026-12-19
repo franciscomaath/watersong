@@ -3,13 +3,16 @@ package com.watersong.catalog;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 /**
  * Serviço público do módulo {@code catalog} para os demais módulos (playback, playlists):
- * eles nunca acessam o repositório do catálogo.
+ * eles nunca acessam o repositório do catálogo. Só enxerga faixas de pastas online e habilitadas.
  */
 @Service
 public class TrackCatalog {
@@ -21,7 +24,7 @@ public class TrackCatalog {
     }
 
     /** Faixas por id, com {@code favorite} do usuário. Ids inexistentes ficam de fora. */
-    public Map<Long, TrackDto> tracks(long userId, Collection<Long> ids) {
+    public Map<Long, TrackDto> tracks(String userId, Collection<Long> ids) {
         Map<Long, TrackDto> result = new LinkedHashMap<>();
         for (TrackDto track : repository.tracksByIds(userId, new HashSet<>(ids))) {
             result.put(track.id(), track);
@@ -29,12 +32,23 @@ public class TrackCatalog {
         return result;
     }
 
-    public boolean exists(long trackId) {
-        return !repository.existingTrackIds(Set.of(trackId)).isEmpty();
+    public Optional<TrackDto> track(String userId, long id) {
+        return Optional.ofNullable(tracks(userId, List.of(id)).get(id));
     }
 
     /** Dos ids recebidos, os que existem. */
     public Set<Long> existing(Collection<Long> ids) {
         return new HashSet<>(repository.existingTrackIds(new HashSet<>(ids)));
+    }
+
+    /** Faixa local (a de duração mais próxima, se houver mais de uma) de uma chave. */
+    public Optional<TrackDto> byKey(String userId, String trackKey, Long durationMs) {
+        return resolver(userId, List.of(trackKey)).find(trackKey, durationMs);
+    }
+
+    public TrackResolver resolver(String userId, Collection<String> keys) {
+        Map<String, List<TrackDto>> byKey = repository.tracksByKeys(userId, new HashSet<>(keys)).stream()
+                .collect(Collectors.groupingBy(TrackDto::trackKey));
+        return new TrackResolver(byKey);
     }
 }

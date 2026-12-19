@@ -15,6 +15,7 @@ import javax.imageio.ImageIO;
 import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageOutputStream;
+import com.watersong.common.DataDir;
 import org.springframework.stereotype.Component;
 
 /** Gera miniaturas quadradas (recorte central) em JPEG e as guarda em disco: {@code <cache>/<albumId>/<size>.jpg}. */
@@ -24,14 +25,27 @@ class CoverThumbnails {
     static final List<Integer> SIZES = List.of(96, 300, 600);
     static final int DEFAULT_SIZE = 300;
 
-    private final LibraryProperties properties;
+    private final DataDir dataDir;
 
-    CoverThumbnails(LibraryProperties properties) {
-        this.properties = properties;
+    CoverThumbnails(DataDir dataDir) {
+        this.dataDir = dataDir;
     }
 
     Path file(long albumId, int size) {
-        return properties.absoluteCoverCache().resolve(Long.toString(albumId)).resolve(size + ".jpg");
+        return dataDir.covers().resolve(Long.toString(albumId)).resolve(size + ".jpg");
+    }
+
+    /** Apaga as miniaturas de um álbum (ao sair do catálogo). */
+    void delete(long albumId) {
+        Path dir = file(albumId, SIZES.get(0)).getParent();
+        try (var files = Files.list(dir)) {
+            for (Path f : files.toList()) {
+                Files.deleteIfExists(f);
+            }
+            Files.deleteIfExists(dir);
+        } catch (IOException e) {
+            // sem miniaturas ou em uso: não é problema
+        }
     }
 
     /** Gera os 3 tamanhos a partir da imagem (bytes de JPEG/PNG). Falha se a imagem não puder ser lida. */

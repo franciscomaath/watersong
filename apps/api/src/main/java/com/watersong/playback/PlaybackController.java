@@ -1,7 +1,11 @@
 package com.watersong.playback;
 
+import com.watersong.catalog.ResolvedTrack;
 import com.watersong.catalog.TrackCatalog;
 import com.watersong.catalog.TrackDto;
+import com.watersong.catalog.TrackResolver;
+import com.watersong.catalog.TrackSnapshot;
+import com.watersong.common.AppSettings;
 import com.watersong.users.AuthenticatedUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
@@ -9,7 +13,6 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,29 +40,33 @@ class PlaybackController {
             @NotNull(message = "obrigatório") @Min(value = 0, message = "não pode ser negativo") Long playedMs) {
     }
 
-    record PlayCreated(long id) {
+    record PlayCreated(String id) {
     }
 
-    record RecentPlay(Instant playedAt, String source, TrackDto track) {
+    record RecentPlay(Instant playedAt, String source, String trackKey, String title, String artistName,
+                      String albumTitle, Long durationMs, boolean available, TrackDto track) {
     }
 
     private final PlayRepository plays;
     private final TrackCatalog catalog;
+    private final AppSettings settings;
 
-    PlaybackController(PlayRepository plays, TrackCatalog catalog) {
+    PlaybackController(PlayRepository plays, TrackCatalog catalog, AppSettings settings) {
         this.plays = plays;
         this.catalog = catalog;
+        this.settings = settings;
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     PlayCreated record(@AuthenticationPrincipal AuthenticatedUser user, @Valid @RequestBody PlayRequest body) {
-        if (!catalog.exists(body.trackId())) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Faixa " + body.trackId() + " não existe");
-        }
+        TrackDto track = catalog.track(user.id(), body.trackId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Faixa " + body.trackId() + " não existe"));
         Instant startedAt = body.startedAt() != null ? body.startedAt()
                 : Instant.now().minusMillis(body.playedMs());
-        return new PlayCreated(plays.insert(user.id(), body.trackId(), startedAt, body.playedMs(), body.source()));
+        return new PlayCreated(plays.insert(user.id(), settings.deviceId(), TrackSnapshot.of(track), startedAt,
+                body.playedMs(), body.source()));
     }
 
     @GetMapping("/recent")
@@ -69,10 +76,12 @@ class PlaybackController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit deve ser maior que 0");
         }
         List<PlayRepository.Recent> recent = plays.recent(user.id(), Math.min(limit, MAX_RECENT));
-        Map<Long, TrackDto> tracks = catalog.tracks(user.id(), recent.stream().map(PlayRepository.Recent::trackId).toList());
-        return recent.stream()
-                .filter(r -> tracks.containsKey(r.trackId()))
-                .map(r -> new RecentPlay(r.playedAt(), r.source(), tracks.get(r.trackId())))
-                .toList();
+        TrackResolver resolver = catalog.resolver(user.id(),
+                recent.stream().map(r -> r.snapshot().trackKey()).toList());
+        return recent.stream().map(r -> {
+            ResolvedTrack item = resolver.resolve(r.snapshot());
+            return new RecentPlay(r.playedAt(), r.source(), item.trackKey(), item.title(), item.artistName(),
+                    item.albumTitle(), item.durationMs(), item.available(), item.track());
+        }).toList();
     }
 }

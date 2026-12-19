@@ -9,12 +9,12 @@ import org.springframework.security.core.userdetails.UserDetails;
 
 /**
  * Usuário logado, guardado na sessão. Outros módulos o recebem com
- * {@code @AuthenticationPrincipal AuthenticatedUser user} e usam {@link #id()}.
+ * {@code @AuthenticationPrincipal AuthenticatedUser user} e usam {@link #id()} (UUID).
  */
-public record AuthenticatedUser(long id, String username, String displayName, String passwordHash)
+public record AuthenticatedUser(String id, String username, String displayName, String passwordHash)
         implements UserDetails, Serializable {
 
-    private static final long serialVersionUID = 1L;
+    private static final long serialVersionUID = 2L;
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {

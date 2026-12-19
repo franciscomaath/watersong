@@ -6,72 +6,26 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.watersong.support.Fixtures;
-import com.watersong.support.PostgresTestcontainer;
-import com.watersong.support.Scans;
-import com.watersong.support.Sessions;
+import com.watersong.support.ApiTest;
 import jakarta.servlet.http.Cookie;
-import java.io.IOException;
-import java.nio.file.Path;
 import java.util.Map;
-import org.junit.jupiter.api.BeforeAll;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-@SpringBootTest
-@AutoConfigureMockMvc
-@Import(PostgresTestcontainer.class)
-class PlaybackTest {
+class PlaybackTest extends ApiTest {
 
-    @TempDir
-    static Path root;
-
-    @TempDir
-    static Path cache;
-
-    @DynamicPropertySource
-    static void properties(DynamicPropertyRegistry registry) {
-        registry.add("watersong.library.root", () -> root.toString());
-        registry.add("watersong.library.cover-cache", () -> cache.toString());
-    }
-
-    @BeforeAll
-    static void copyFixtures() throws IOException {
-        Fixtures.copyTo(root);
-    }
-
-    @Autowired
-    MockMvc mvc;
-
-    @Autowired
-    JdbcTemplate jdbc;
-
-    private Cookie ana;
-    private Cookie beto;
     private long correnteza;
     private long remanso;
 
     @BeforeEach
     void setUp() throws Exception {
-        ana = Sessions.login(mvc, Sessions.ANA);
-        beto = Sessions.login(mvc, Sessions.BETO);
-        if (jdbc.queryForObject("SELECT count(*) FROM tracks", Integer.class) == 0) {
-            Scans.scanAndWait(mvc, ana);
-        }
+        ensureLibrary();
         jdbc.update("DELETE FROM plays");
-        correnteza = jdbc.queryForObject("SELECT id FROM tracks WHERE title = 'Correnteza'", Long.class);
-        remanso = jdbc.queryForObject("SELECT id FROM tracks WHERE title = 'Remanso'", Long.class);
+        correnteza = track("Correnteza");
+        remanso = track("Remanso");
     }
 
     private ResultActions play(Cookie who, long trackId, String source, long playedMs, String startedAt) throws Exception {
@@ -81,18 +35,25 @@ class PlaybackTest {
     }
 
     @Test
-    void recordsPlayForTheSessionUser() throws Exception {
-        play(ana, correnteza, "album", 183000, "2026-12-15T21:40:00Z")
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.id").isNumber());
+    void recordsPlayWithSnapshotAndUuidV7() throws Exception {
+        String body = play(ana, correnteza, "album", 183000, "2026-12-15T21:40:00Z")
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.id").isString())
+                .andReturn().getResponse().getContentAsString();
+        String id = body.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+        assertThat(UUID.fromString(id).version()).isEqualTo(7);
+
         Map<String, Object> row = jdbc.queryForMap("SELECT p.*, u.username FROM plays p JOIN users u ON u.id = p.user_id");
-        assertThat(row).containsEntry("played_ms", 183000L).containsEntry("source", "album")
-                .containsEntry("username", "ana").containsEntry("track_id", correnteza);
+        assertThat(row).containsEntry("played_ms", 183000).containsEntry("source", "album")
+                .containsEntry("username", "ana").containsEntry("track_key", trackKey("Correnteza"))
+                .containsEntry("title", "Correnteza").containsEntry("artist_name", "João Teste")
+                .containsEntry("dirty", 1);
     }
 
     @Test
     void acceptsZeroPlayedMsAndDefaultsStartedAt() throws Exception {
+        long before = System.currentTimeMillis();
         play(ana, correnteza, "queue", 0, null).andExpect(status().isCreated());
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM plays WHERE started_at <= now()", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT started_at FROM plays", Long.class)).isBetween(before - 1000, before + 5000);
     }
 
     @Test
@@ -108,7 +69,7 @@ class PlaybackTest {
     }
 
     @Test
-    void recentIsOnePerTrackNewestFirstAndPerUser() throws Exception {
+    void recentIsOnePerKeyNewestFirstAndPerUser() throws Exception {
         play(ana, correnteza, "album", 1000, "2026-12-15T10:00:00Z").andExpect(status().isCreated());
         play(ana, remanso, "search", 2000, "2026-12-15T11:00:00Z").andExpect(status().isCreated());
         play(ana, correnteza, "playlist", 3000, "2026-12-15T12:00:00Z").andExpect(status().isCreated());
@@ -116,6 +77,9 @@ class PlaybackTest {
 
         mvc.perform(get("/api/plays/recent").cookie(ana)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].trackKey").value(trackKey("Correnteza")))
+                .andExpect(jsonPath("$[0].title").value("Correnteza"))
+                .andExpect(jsonPath("$[0].available").value(true))
                 .andExpect(jsonPath("$[0].track.title").value("Correnteza"))
                 .andExpect(jsonPath("$[0].source").value("playlist"))
                 .andExpect(jsonPath("$[0].playedAt").value("2026-12-15T12:00:00Z"))
@@ -127,6 +91,21 @@ class PlaybackTest {
                 .andExpect(jsonPath("$[0].source").value("queue"));
         mvc.perform(get("/api/plays/recent?limit=1").cookie(ana)).andExpect(jsonPath("$.length()").value(1));
         mvc.perform(get("/api/plays/recent?limit=0").cookie(ana)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void playOfAFileThatIsNoLongerHereKeepsTheCopyAndIsUnavailable() throws Exception {
+        play(ana, correnteza, "album", 1000, "2026-12-15T10:00:00Z").andExpect(status().isCreated());
+        jdbc.update("UPDATE library_roots SET status = 'offline'");
+        try {
+            mvc.perform(get("/api/plays/recent").cookie(ana))
+                    .andExpect(jsonPath("$[0].title").value("Correnteza"))
+                    .andExpect(jsonPath("$[0].artistName").value("João Teste"))
+                    .andExpect(jsonPath("$[0].available").value(false))
+                    .andExpect(jsonPath("$[0].track").doesNotExist());
+        } finally {
+            jdbc.update("UPDATE library_roots SET status = 'online'");
+        }
     }
 
     @Test
