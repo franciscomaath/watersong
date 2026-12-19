@@ -35,7 +35,7 @@ Para cada passo marque ✅ ou ❌. Se der ❌: tire um print (Win+Shift+S), anot
 ## C. Primeira execução (assistente)
 9. [ ] Abrir pelo Menu Iniciar. Em até ~15 s abre uma **janela própria**, sem abas e sem barra de endereço (Edge em modo app), com o título Watersong.
 10. [ ] A janela mostra o **assistente de primeira execução** (não a tela de login, não uma página de erro).
-11. [ ] Passo "pastas": clicar em **Adicionar pasta** → abre o seletor de pastas do Windows → escolher `Musicas PC`. Repetir com `Musicas HD`. As duas aparecem na lista.
+11. [ ] Passo "pastas": clicar em **Adicionar pasta** → abre o **seletor de pastas nativo do Windows** (o de verdade; nos testes automáticos ele é falso e só devolve 204, então este passo é o único que confere o real) → escolher `Musicas PC`. Repetir com `Musicas HD`. As duas aparecem na lista. Anotar se o seletor abriu na frente da janela do app.
 12. [ ] Tentar adicionar uma subpasta de `Musicas PC` (ex.: a pasta de um álbum). Esperado: **recusa** com uma mensagem clara.
 13. [ ] Passo "perfis": criar os 2 perfis (ex.: Francisco e o outro perfil), com senha (é a senha do acesso pelo iPhone).
 14. [ ] Passo "ler a biblioteca": aparece o **progresso**, e ao terminar o app mostra o Início com os álbuns das **duas** pastas.

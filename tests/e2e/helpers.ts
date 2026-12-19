@@ -24,9 +24,23 @@ export async function audioState(page: Page) {
   });
 }
 
+export const homeLink = (page: Page) => page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Início' });
+
+/** v2, no próprio PC: entra tocando no perfil em "Quem está ouvindo?" (sem senha). */
+export async function selectProfileUi(page: Page, index: 0 | 1 = 0) {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Quem está ouvindo?' })).toBeVisible();
+  await page.getByRole('button', { name: env.users[index].displayName }).click();
+  await expect(homeLink(page)).toBeVisible();
+}
+
+/** Login com senha (o do celular). No PC, passa pelo link "Entrar com usuário e senha" do seletor. */
 export async function loginUi(page: Page, index: 0 | 1 = 0) {
   const u = env.users[index];
   await page.goto('/');
+  const viaSenha = page.getByRole('button', { name: 'Entrar com usuário e senha' });
+  await expect(page.getByLabel('Usuário').or(viaSenha)).toBeVisible();
+  if (await viaSenha.isVisible()) await viaSenha.click();
   await page.getByLabel('Usuário').fill(u.username);
   await page.getByLabel('Senha').fill(u.password);
   await page.getByRole('button', { name: 'Entrar' }).click();

@@ -42,9 +42,9 @@ test('fluxo vertical completo', async ({ page }, info) => {
   // Preparação pela API: biblioteca escaneada e estado do usuário limpo de rodadas anteriores.
   const api = await loginAs(who);
   await ensureScanned(api);
-  const correnteza: Track = await trackByTitle(api, 'Correnteza');
+  const correnteza: Track = await trackByTitle(api, 'Correnteza', { format: 'mp3' });
   const mare: Track = await trackByTitle(api, 'Maré Alta');
-  await api.delete(`/api/favorites/${correnteza.id}`);
+  await api.delete(`/api/favorites/${correnteza.trackKey}`);
   for (const p of (await (await api.get('/api/playlists')).json()) as { id: number; name: string }[]) {
     if (p.name.startsWith('E2E')) await api.delete(`/api/playlists/${p.id}`);
   }
@@ -61,7 +61,7 @@ test('fluxo vertical completo', async ({ page }, info) => {
   await test.step('navegar: Início → álbum com faixas na ordem', async () => {
     const recentes = page.getByRole('region', { name: 'Adicionados recentemente' });
     await expect(recentes).toBeVisible();
-    await recentes.getByRole('link', { name: /Águas de Teste/ }).click();
+    await recentes.getByRole('link', { name: /^Águas de Teste João/ }).click(); // a cópia MP3 (a do HD é "Águas de Teste - Edição HD")
     await expect(page.getByRole('heading', { level: 1, name: 'Águas de Teste' })).toBeVisible();
     const ys: number[] = [];
     for (const t of ['Correnteza', 'Maré Alta', 'Remanso', 'Cachoeira']) {
@@ -140,14 +140,20 @@ test('fluxo vertical completo', async ({ page }, info) => {
   });
 
   await test.step('favoritar', async () => {
-    const fav = page.getByRole('region', { name: 'Músicas' }).getByRole('button', { name: /Correnteza dos favoritos|Favoritar Correnteza/ });
-    await expect(fav, 'começa sem favorito (e não herda o do outro usuário)').toHaveAttribute('aria-pressed', 'false');
-    await fav.click();
-    await expect(fav).toHaveAttribute('aria-pressed', 'true');
+    // v2: MP3 (PC) e FLAC (HD) são a mesma chave; "Ao Vivo" é outra e fica fora do nome exato
+    const musicas = page.getByRole('region', { name: 'Músicas' });
+    const fav = musicas.getByRole('button', { name: /^(Remover Correnteza dos favoritos|Favoritar Correnteza)$/ });
+    await expect(fav.first()).toBeVisible();
+    const copias = await fav.count();
+    for (let i = 0; i < copias; i++) await expect(fav.nth(i), 'começa sem favorito (e não herda o do outro usuário)').toHaveAttribute('aria-pressed', 'false');
+    await fav.first().click();
+    for (let i = 0; i < copias; i++) await expect(fav.nth(i), 'favoritar uma cópia marca as outras da mesma chave').toHaveAttribute('aria-pressed', 'true');
+    const aoVivo = musicas.getByRole('button', { name: 'Favoritar Correnteza (Ao Vivo)' });
+    if (await aoVivo.count()) await expect(aoVivo, '"Ao Vivo" é outra chave').toHaveAttribute('aria-pressed', 'false');
     await expect.poll(async () => {
-      const list = (await (await page.request.get('/api/favorites')).json()) as { track: Track }[];
-      return list.map((f) => f.track.id);
-    }, { message: 'favorito salvo na API' }).toContain(correnteza.id);
+      const list = (await (await page.request.get('/api/favorites')).json()) as { trackKey: string }[];
+      return list.map((f) => f.trackKey);
+    }, { message: 'favorito salvo na API (pela chave)' }).toContain(correnteza.trackKey);
 
     await (await visible(page, 'link', 'Biblioteca')).click();
     await page.getByRole('main').getByRole('link', { name: 'Favoritos' }).click(); // a lateral do desktop também lista Favoritos
@@ -185,8 +191,8 @@ test('fluxo vertical completo', async ({ page }, info) => {
     await (await visible(page, 'link', 'Início')).click();
     const cont = page.getByRole('region', { name: 'Continuar ouvindo' });
     await expect(cont).toContainText('Correnteza');
-    const recent = (await (await page.request.get('/api/plays/recent?limit=5')).json()) as { track: Track; source: string }[];
-    expect(recent[0]).toMatchObject({ source: 'album', track: { id: correnteza.id } });
+    const recent = (await (await page.request.get('/api/plays/recent?limit=5')).json()) as { trackKey: string; source: string }[];
+    expect(recent[0]).toMatchObject({ source: 'album', trackKey: correnteza.trackKey });
   });
 
   await test.step('tema claro em todas as telas, sem rolagem lateral', async () => {

@@ -71,7 +71,7 @@ test('Diálogo do "+": nome vazio avisa; com nome, cria e adiciona a faixa', asy
   const api = await loginAs(who);
   await ensureScanned(api);
   await cleanup(api);
-  const correnteza = await trackByTitle(api, 'Correnteza');
+  const correnteza = await trackByTitle(api, 'Correnteza', { format: 'mp3' });
   const name = `BUG009 Dialogo ${info.project.name}`;
 
   await loginUi(page, who);
@@ -93,8 +93,10 @@ test('Diálogo do "+": nome vazio avisa; com nome, cria e adiciona a faixa', asy
     await expect(dialog.getByRole('status')).toContainText(`Adicionada a "${name}"`);
     const pl = ((await (await api.get('/api/playlists')).json()) as Pl[]).filter((p) => p.name === name);
     expect(pl, 'criada uma vez só').toHaveLength(1);
-    const full = (await (await api.get(`/api/playlists/${pl[0].id}`)).json()) as { tracks: { position: number; track: { id: number } }[] };
-    expect(full.tracks.map((t) => t.track.id), 'a faixa foi adicionada').toEqual([correnteza.id]);
+    // v2: itens guardam a chave lógica (trackKey) e resolvem para uma cópia local
+    const full = (await (await api.get(`/api/playlists/${pl[0].id}`)).json()) as { items: { trackKey: string; available: boolean }[] };
+    expect(full.items.map((t) => t.trackKey), 'a faixa foi adicionada').toEqual([correnteza.trackKey]);
+    expect(full.items[0].available).toBe(true);
     await dialog.getByRole('button', { name: 'Fechar' }).click();
   });
   await cleanup(api);

@@ -3,7 +3,7 @@
 - **Responsável:** Dev Back (SPEC tarefa 3; contrato §1, §1.1 e §3.1)
 - **Severidade:** alta (bloqueia o login sem senha no PC, a tela "Quem está ouvindo?" da tarefa 7 e o critério "rotas só locais")
 - **Lote do defeito:** `main` @ d844874 (o mesmo em `feat/api` @ 9bc8c37)
-- **Status:** aberto (2026-12-19)
+- **Status:** corrigido e verificado em `main` @ 6281bc0, reconferido em fc9fee6 (2026-12-19)
 
 ## Passos
 1. `node scripts/qa-env.mjs up --ref main --no-web` (API em `http://localhost:8081`).
@@ -29,3 +29,7 @@ O guarda em si funciona nas outras rotas: `GET /api/settings/system` sem sessão
 
 ## Como verificar a correção
 `npx playwright test --project=contract contract/01-local-only.spec.ts contract/02-profiles.spec.ts` contra o commit da correção.
+
+## Verificação (2026-12-19, `main` @ fc9fee6)
+- Contrato `02-profiles`: profiles e select funcionam no PC; pelo Tailscale e com os cabeçalhos de proxy → 403. Sobra só a validação do corpo (userId que não é UUID ou é número → 404 em vez de 400), aberta à parte em BUG-015.
+- e2e `01-shell` (desktop e celular): "Quem está ouvindo?" lista os 2 perfis, entra sem senha; com `Tailscale-User-Login` aparece só o formulário de senha.

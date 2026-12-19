@@ -3,7 +3,7 @@
 - **Responsável:** Dev Back (contrato §1 e §3.7/§3.8; tarefa 4)
 - **Severidade:** média (o front segue o contrato: datas e campos errados quebram a tela de Pastas e o assistente)
 - **Lote do defeito:** `main` @ d844874
-- **Status:** aberto (2026-12-19)
+- **Status:** parcialmente corrigido em `main` @ 6281bc0; item 1 (lastScanAt) segue aberto em fc9fee6 (2026-12-19)
 
 ## Passos
 API do QA (`qa-env up --ref main --no-web`), logado:
@@ -28,3 +28,13 @@ API do QA (`qa-env up --ref main --no-web`), logado:
 
 ## Como verificar a correção
 `npx playwright test --project=contract contract/15-roots-offline.spec.ts contract/85-settings-system.spec.ts contract/90-setup.spec.ts`.
+
+## Verificação (2026-12-19, `main` @ fc9fee6)
+| Item | Situação |
+|---|---|
+| 1. `lastScanAt` como número (epoch) | ❌ aberto: `GET /api/settings/roots` → `"lastScanAt": 1797707680469`; contrato §1 pede ISO-8601 UTC (`"2026-12-19T19:19:11.755Z"`). Teste: `contract/15-roots-offline.spec.ts:30`. |
+| 2. `POST roots/{id}/scan` sem `ScanStatusDto` | ✅ corrigido |
+| 3. `hasProfiles` no `setup/state` | ✅ corrigido |
+| 4. `installed` no `settings/system` | ✅ resolvido no contrato (campo `installed`) |
+
+Observação para o contrato: em `GET /api/settings/system`, `port` é a porta **em uso** (depois de `PATCH {port: 8091}` vem `port: 8081, restartRequired: true`). O front e72eea4 já conta com isso; vale escrever no §3.7.

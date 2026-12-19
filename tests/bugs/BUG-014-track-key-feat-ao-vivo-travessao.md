@@ -4,7 +4,7 @@
 - **Severidade:** alta. K90 é o pior: a versão **ao vivo** recebe a chave da de **estúdio**, então favoritos, playlists e histórico de uma passam a valer para a outra, e o sync (etapa 2) espalha isso para os outros aparelhos. Mudar a chave depois exige migrar dados.
 - **Lote do defeito:** `main` @ 8cbe2bc (o código é o de d844874; 8cbe2bc só muda o SPEC)
 - **Regra:** SPEC › Modelo de dados › `norm`, decisões do Tech Lead em 8cbe2bc
-- **Status:** aberto (2026-12-19)
+- **Status:** parcialmente corrigido em `main` @ 6281bc0: K90, K92 e K95 ok; K91 segue aberto em fc9fee6 (2026-12-19)
 
 ## Passos
 `node scripts/track-key-crosscheck.mjs main`: compila o `TrackKey.java` do commit e compara com a tabela `tests/fixtures/track-key-cases.json` (53 casos da tabela + 22 das fixtures; ver `TRACK_KEY.md`).
@@ -26,3 +26,14 @@ Resultado: 75 casos, 71 iguais, 4 divergentes. O caso novo K96 ("Eco Distante (A
 
 ## Como verificar a correção
 `node scripts/track-key-crosscheck.mjs <commit>`: 0 divergentes fora dos ⚠️ (K93/K94 continuam leitura do QA).
+
+## Verificação (2026-12-19, `main` @ fc9fee6)
+`node scripts/track-key-crosscheck.mjs main` → 75 casos, 74 iguais, 1 divergente:
+
+| Caso | Artista / título | Esperado | Obtido |
+|---|---|---|---|
+| K91 | `João Teste (feat. Convidada)` / `Correnteza` | `joao teste\|correnteza` | `joao teste feat convidada\|correnteza` |
+
+- Efeito: a mesma música com "(feat. …)" entre parênteses no **artista** vira outra chave; favorito/playlist/histórico não casam com a cópia sem feat (o grupo "correnteza" fica com 2 chaves). Também aparece na importação do MVP (`contract/65-import-mvp.spec.ts:92`).
+- Causa provável: o corte do artista principal (`PRINCIPAL_END`) exige espaço antes de `feat`, e o `(feat. …)` entre parênteses do artista não passa pela remoção de feat. do `norm`.
+- Atenção: o `TrackKeyTest` do back chama de "K91" o caso que aqui é K90 (feat. + Ao Vivo no título), então este K91 não está coberto lá.
