@@ -2,12 +2,12 @@ package com.watersong.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.watersong.support.Fixtures;
-import com.watersong.support.PostgresTestcontainer;
+import com.watersong.support.ApiTest;
 import com.watersong.support.Sessions;
 import jakarta.servlet.http.Cookie;
 import java.io.IOException;
@@ -27,58 +27,25 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 /** Navegação e busca sobre as fixtures do QA, populadas pelo scanner de verdade. */
-@SpringBootTest
-@AutoConfigureMockMvc
-@Import(PostgresTestcontainer.class)
-class CatalogTest {
+class CatalogTest extends ApiTest {
 
-    @TempDir
-    static Path root;
-
-    @TempDir
-    static Path cache;
-
-    @DynamicPropertySource
-    static void properties(DynamicPropertyRegistry registry) {
-        registry.add("watersong.library.root", () -> root.toString());
-        registry.add("watersong.library.cover-cache", () -> cache.toString());
-    }
-
-    @Autowired
-    MockMvc mvc;
-
-    @Autowired
-    JdbcTemplate jdbc;
-
-    private static Cookie ana;
-    private static Cookie beto;
-
-    @BeforeAll
-    static void copyFixtures() throws IOException {
-        Fixtures.copyTo(root);
-    }
-
-    private void ensureScanned() throws Exception {
-        if (ana != null) {
-            return;
+    @Test
+    void tracksCarryTrackKeyAndOfflineRootsAreHidden() throws Exception {
+        ensureLibrary();
+        api("/api/tracks?size=100").andExpect(jsonPath("$.items[?(@.title=='Correnteza')].trackKey")
+                .value(trackKey("Correnteza")));
+        jdbc.update("UPDATE library_roots SET status = 'offline'");
+        try {
+            api("/api/tracks?size=100").andExpect(jsonPath("$.total").value(0));
+            api("/api/search?q=correnteza").andExpect(jsonPath("$.tracks.length()").value(0));
+        } finally {
+            jdbc.update("UPDATE library_roots SET status = 'online'");
         }
-        ana = Sessions.login(mvc, Sessions.ANA);
-        beto = Sessions.login(mvc, Sessions.BETO);
-        mvc.perform(post("/api/library/scan").cookie(ana)).andExpect(status().isAccepted());
-        long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
-        while (System.nanoTime() < deadline) {
-            String body = mvc.perform(get("/api/library/scan/status").cookie(ana))
-                    .andReturn().getResponse().getContentAsString();
-            if (!body.contains("\"running\"")) {
-                break;
-            }
-            Thread.sleep(50);
-        }
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM tracks", Integer.class)).isEqualTo(13);
+        api("/api/tracks?size=100").andExpect(jsonPath("$.total").value(13));
     }
 
     private ResultActions api(String url, Object... vars) throws Exception {
-        ensureScanned();
+        ensureLibrary();
         return mvc.perform(get(url, vars).cookie(ana));
     }
 
@@ -124,6 +91,18 @@ class CatalogTest {
     }
 
     @Test
+    void searchFindsThroughAccentsTyposAndWordOrder() throws Exception {
+        api("/api/search?q=joao").andExpect(jsonPath("$.artists[0].name").value("João Teste"));
+        api("/api/search?q=JOÃO").andExpect(jsonPath("$.artists[0].name").value("João Teste"));
+        api("/api/search?q=dja").andExpect(jsonPath("$.artists[0].name").value("Djanira Sintética"));
+        api("/api/search?q=djanyra").andExpect(jsonPath("$.artists[0].name").value("Djanira Sintética"));
+        api("/api/search?q=corenteza").andExpect(jsonPath("$.tracks[0].title").value("Correnteza"));
+        api("/api/search?q=correntesa").andExpect(jsonPath("$.tracks[0].title").value("Correnteza"));
+        api("/api/search?q=sintetica djanira").andExpect(jsonPath("$.artists[0].name").value("Djanira Sintética"));
+        api("/api/search?q=xyzqwk").andExpect(jsonPath("$.tracks.length()").value(0));
+    }
+
+    @Test
     void searchMatchesPrefixWhileTyping() throws Exception {
         api("/api/search?q=dja").andExpect(jsonPath("$.artists[0].name").value("Djanira Sintética"));
         api("/api/search?q=d").andExpect(status().isOk());
@@ -133,8 +112,12 @@ class CatalogTest {
     @Test
     void searchFindsAlbumsAndHandlesSpecialCharacters() throws Exception {
         api("/api/search?q=aguas").andExpect(jsonPath("$.albums[0].title").value("Águas de Teste"));
-        api("/api/search?q=100%25 ondas").andExpect(jsonPath("$.albums[0].title").value("100% Ondas"));
-        api("/api/search?q=%25").andExpect(status().isOk());
+        ensureLibrary();
+        mvc.perform(get("/api/search").param("q", "100% ondas").cookie(ana))
+                .andExpect(jsonPath("$.albums[0].title").value("100% Ondas"));
+        mvc.perform(get("/api/search").param("q", "%").cookie(ana)).andExpect(status().isOk());
+        mvc.perform(get("/api/search").param("q", "_").cookie(ana)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.tracks.length()").value(0));
         api("/api/search?q=zzzzqqq").andExpect(jsonPath("$.artists.length()").value(0))
                 .andExpect(jsonPath("$.albums.length()").value(0))
                 .andExpect(jsonPath("$.tracks.length()").value(0));
@@ -213,10 +196,8 @@ class CatalogTest {
 
     @Test
     void listsTracksWithSortingAndFavoriteFlagPerUser() throws Exception {
-        ensureScanned();
-        long trackId = jdbc.queryForObject("SELECT id FROM tracks WHERE title = 'Correnteza'", Long.class);
-        long anaId = jdbc.queryForObject("SELECT id FROM users WHERE username = 'ana'", Long.class);
-        jdbc.update("INSERT INTO favorites (user_id, track_id) VALUES (?, ?) ON CONFLICT DO NOTHING", anaId, trackId);
+        ensureLibrary();
+        mvc.perform(put("/api/favorites/{k}", trackKey("Correnteza")).cookie(ana)).andExpect(status().isNoContent());
 
         api("/api/tracks?size=100").andExpect(jsonPath("$.total").value(13))
                 .andExpect(jsonPath("$.items[?(@.title=='Correnteza')].favorite").value(true));

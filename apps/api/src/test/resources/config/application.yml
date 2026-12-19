@@ -1,4 +1,6 @@
 watersong:
+  library:
+    watch-seconds: 0
   users:
     - username: ana
       password: senha-ana
