@@ -1,4 +1,5 @@
-// Contrato §1: sessão de 30 dias persistida no Postgres, sobrevive a reinício do PC/API.
+// Contrato §1: sessão de 30 dias persistida no SQLite (Spring Session JDBC), sobrevive a reinício do PC/API.
+// v2: o restart-api mantém tests/.work/data (o mesmo WATERSONG_DATA_DIR), como reiniciar o app.
 // Reinicia a API do QA (scripts/qa-env.mjs restart-api); por isso roda por último.
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';

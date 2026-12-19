@@ -35,7 +35,8 @@ test.describe('cadastro de pastas', () => {
     const hd = await rootOf(ctx, 'hd');
     expect(pc).toMatchObject({ id: expect.any(Number), label: 'PC', enabled: true, status: 'online', trackCount: manifestPc.tracks.length });
     expect(hd).toMatchObject({ id: expect.any(Number), label: 'HD externo', enabled: true, status: 'online', trackCount: manifestHd.tracks.length });
-    expect(pc.lastScanAt).toBeTruthy();
+    // contrato §1: datas em ISO-8601 UTC (o front tipa lastScanAt como string)
+    for (const r of [pc, hd]) expect(r.lastScanAt, `lastScanAt de ${r.label}`).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/);
     const list = await roots(ctx);
     expect(list.map((r) => r.id), 'ordem por id').toEqual([...list.map((r) => r.id)].sort((a, b) => a - b));
   });

@@ -6,14 +6,17 @@ import { expectProblem, loginAs } from '../support/api';
 
 test.describe.configure({ mode: 'serial' });
 
-type System = { autostart: boolean; port: number; version: string; dataDir: string; restartRequired: boolean };
+type System = { autostart: boolean; port: number; version: string; dataDir: string; restartRequired: boolean; installed: boolean };
 
-test('GET /api/settings/system: campos do contrato; dataDir é a pasta de dados do QA', async () => {
+test('GET /api/settings/system: campos do contrato; dataDir é a pasta de dados do QA; installed false fora do .exe', async () => {
   const ctx = await loginAs(0);
   const res = await ctx.get('/api/settings/system');
   expect(res.status(), await res.text()).toBe(200);
   const s: System = await res.json();
-  expect(s).toEqual({ autostart: expect.any(Boolean), port: 8081, version: expect.stringMatching(/^2\./), dataDir: expect.any(String), restartRequired: false });
+  expect(s).toEqual({
+    autostart: expect.any(Boolean), port: 8081, version: expect.stringMatching(/^2\./), dataDir: expect.any(String),
+    restartRequired: false, installed: false,
+  });
   expect(s.dataDir.replaceAll('\\', '/').toLowerCase(), 'WATERSONG_DATA_DIR do qa-env').toContain('/tests/.work/data');
 });
 
