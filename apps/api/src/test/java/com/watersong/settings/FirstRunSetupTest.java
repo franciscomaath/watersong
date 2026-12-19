@@ -41,36 +41,90 @@ class FirstRunSetupTest {
     @Autowired
     MockMvc mvc;
 
+    private static final String LOCAL = "localhost:8090";
+    private static final Path LIBRARY = DATA.resolve("musicas");
+
+    private static String body(String roots, String profiles) {
+        return "{\"roots\":" + roots + ",\"profiles\":" + profiles + "}";
+    }
+
+    private static String q(String text) {
+        return "\"" + text.replace("\\", "\\\\") + "\"";
+    }
+
+    private static String rootsJson() {
+        return "[{\"path\":" + q(LIBRARY.toString()) + "}]";
+    }
+
+    private org.springframework.test.web.servlet.ResultActions setup(String host, String json) throws Exception {
+        return mvc.perform(post("/api/setup").header("Host", host).contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
     @Test
     void firstRunFlow() throws Exception {
-        mvc.perform(get("/api/setup/state").header("Host", "localhost:8090"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.completed").value(false));
+        Files.createDirectories(LIBRARY);
+        com.watersong.support.Fixtures.copyTo(LIBRARY);
+
+        mvc.perform(get("/api/setup/state").header("Host", LOCAL))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.completed").value(false))
+                .andExpect(jsonPath("$.hasRoots").value(false)).andExpect(jsonPath("$.hasProfiles").value(false));
         // sem perfil ainda: pastas podem ser vistas sem login (somente local)
-        mvc.perform(get("/api/settings/roots").header("Host", "localhost:8090")).andExpect(status().isOk());
+        mvc.perform(get("/api/settings/roots").header("Host", LOCAL)).andExpect(status().isOk());
         mvc.perform(get("/api/settings/roots").header("Host", "meu-pc.ts.net")).andExpect(status().isForbidden());
         mvc.perform(get("/api/me")).andExpect(status().isUnauthorized());
 
-        mvc.perform(post("/api/setup").header("Host", "localhost:8090").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"profiles\":[]}"))
-                .andExpect(status().isBadRequest());
-        mvc.perform(post("/api/setup").header("Host", "localhost:8090").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"profiles\":[{\"username\":\"a b\",\"password\":\"abcd\"}]}"))
-                .andExpect(status().isBadRequest());
-        mvc.perform(post("/api/setup").header("Host", "meu-pc.ts.net").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"profiles\":[{\"username\":\"ana\",\"password\":\"abcd\"}]}"))
-                .andExpect(status().isForbidden());
+        String ana = "{\"username\":\"ana\",\"displayName\":\"Ana Maria\",\"password\":\"senha-ana\"}";
+        String beto = "{\"username\":\"beto\",\"password\":\"senha-beto\"}";
 
-        mvc.perform(post("/api/setup").header("Host", "localhost:8090").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"profiles\":[{\"username\":\"Ana\",\"displayName\":\"Ana Maria\",\"password\":\"senha-ana\"},"
-                                + "{\"username\":\"beto\",\"password\":\"senha-beto\"}]}"))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].username").value("ana"));
+        // validação por campo (400 com errors)
+        setup(LOCAL, body(rootsJson(), "[]")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.profiles").exists());
+        setup(LOCAL, body("[]", "[" + ana + "]")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.roots").exists());
+        setup(LOCAL, body(rootsJson(), "[" + ana + "," + beto + ",{\"username\":\"cida\",\"password\":\"senha-cida\"}]"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.profiles").exists());
+        setup(LOCAL, body(rootsJson(), "[" + ana + ",{\"username\":\"Beto\",\"password\":\"abc\"}]"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors['profiles[1].username']").exists())
+                .andExpect(jsonPath("$.errors['profiles[1].password']").exists());
+        setup(LOCAL, body(rootsJson(), "[{\"username\":\"ab\",\"password\":\"123456\"}]"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors['profiles[0].username']").exists());
+        setup(LOCAL, body(rootsJson(), "[" + ana + "," + ana + "]"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors['profiles[1].username']").exists());
+        setup(LOCAL, body("[{\"path\":\"relativa\"}]", "[" + ana + "]"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors['roots[0].path']").exists());
+        setup(LOCAL, body("[{\"path\":" + q(LIBRARY.resolve("nao-existe").toString()) + "}]", "[" + ana + "]"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors['roots[0].path']").exists());
+        String nested = "[{\"path\":" + q(LIBRARY.toString()) + "},{\"path\":" + q(LIBRARY.resolve("Djanira Sintética").toString()) + "}]";
+        setup(LOCAL, body(nested, "[" + ana + "]"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors['roots[1].path']").exists());
+        // nada disso gravou algo
+        mvc.perform(get("/api/setup/state").header("Host", LOCAL))
+                .andExpect(jsonPath("$.completed").value(false)).andExpect(jsonPath("$.hasProfiles").value(false));
+        // acesso remoto: 403
+        setup("meu-pc.ts.net", body(rootsJson(), "[" + ana + "]")).andExpect(status().isForbidden());
 
-        // agora é preciso login, e o setup não repete
-        mvc.perform(get("/api/settings/roots").header("Host", "localhost:8090")).andExpect(status().isUnauthorized());
-        mvc.perform(post("/api/setup").header("Host", "localhost:8090").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"profiles\":[{\"username\":\"zeca\",\"password\":\"abcd\"}]}"))
+        // sucesso: 202, sessão do primeiro perfil e leitura disparada
+        var created = setup(LOCAL, body(rootsJson(), "[" + ana + "," + beto + "]"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.user.username").value("ana"))
+                .andExpect(jsonPath("$.user.displayName").value("Ana Maria"))
+                .andExpect(jsonPath("$.user.localAccess").value(true))
+                .andExpect(jsonPath("$.scan.state").exists())
+                .andReturn();
+        jakarta.servlet.http.Cookie session = created.getResponse().getCookie("SESSION");
+        assertThat(session).isNotNull();
+        mvc.perform(get("/api/me").cookie(session)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("ana"));
+        mvc.perform(get("/api/settings/roots").header("Host", LOCAL).cookie(session)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get("/api/setup/state").header("Host", LOCAL))
+                .andExpect(jsonPath("$.completed").value(true)).andExpect(jsonPath("$.hasRoots").value(true))
+                .andExpect(jsonPath("$.hasProfiles").value(true));
+
+        // agora é preciso sessão, e o setup não repete
+        mvc.perform(get("/api/settings/roots").header("Host", LOCAL)).andExpect(status().isUnauthorized());
+        setup(LOCAL, body(rootsJson(), "[{\"username\":\"zeca\",\"password\":\"abcdef\"}]"))
                 .andExpect(status().isConflict());
         var login = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"ana\",\"password\":\"senha-ana\"}"))

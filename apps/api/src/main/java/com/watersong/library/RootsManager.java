@@ -57,6 +57,39 @@ public class RootsManager {
         return list().stream().filter(r -> r.id() == id).findFirst().orElseThrow(() -> notFound(id));
     }
 
+    /**
+     * Confere uma lista de pastas sem cadastrar nada (primeira execução): devolve o erro de cada índice com
+     * problema (inexistente, repetida, uma dentro da outra ou já cadastrada).
+     */
+    public Map<Integer, String> check(List<String> rawPaths) {
+        Map<Integer, String> errors = new java.util.LinkedHashMap<>();
+        Map<Integer, Path> valid = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < rawPaths.size(); i++) {
+            try {
+                valid.put(i, canonical(rawPaths.get(i)));
+            } catch (ResponseStatusException e) {
+                errors.put(i, e.getReason());
+            }
+        }
+        List<Integer> indexes = List.copyOf(valid.keySet());
+        for (int a = 0; a < indexes.size(); a++) {
+            String keyA = key(valid.get(indexes.get(a)));
+            for (LibraryRoot other : roots.all()) {
+                String keyO = key(Path.of(other.path()));
+                if (keyO.equals(keyA) || isInside(keyA, keyO) || isInside(keyO, keyA)) {
+                    errors.putIfAbsent(indexes.get(a), "Esta pasta coincide com outra já cadastrada: " + other.path());
+                }
+            }
+            for (int b = a + 1; b < indexes.size(); b++) {
+                String keyB = key(valid.get(indexes.get(b)));
+                if (keyA.equals(keyB) || isInside(keyA, keyB) || isInside(keyB, keyA)) {
+                    errors.putIfAbsent(indexes.get(b), "Esta pasta repete ou aninha outra da lista");
+                }
+            }
+        }
+        return errors;
+    }
+
     /** Cadastra a pasta e já agenda a leitura. 400 se não existe, 409 se coincide ou aninha com outra. */
     public RootInfo add(String rawPath, String label) {
         Path real = canonical(rawPath);
