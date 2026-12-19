@@ -9,11 +9,13 @@ public class FakeTray implements TraySupport {
 
     private volatile boolean installed;
     private volatile Runnable open;
+    private volatile Runnable scanNow;
     private volatile Runnable quit;
 
     @Override
-    public void install(Runnable open, Runnable quit) {
+    public void install(Runnable open, Runnable scanNow, Runnable quit) {
         this.open = open;
+        this.scanNow = scanNow;
         this.quit = quit;
         this.installed = true;
     }
@@ -29,6 +31,10 @@ public class FakeTray implements TraySupport {
 
     public void clickOpen() {
         open.run();
+    }
+
+    public void clickScanNow() {
+        scanNow.run();
     }
 
     public void clickQuit() {
