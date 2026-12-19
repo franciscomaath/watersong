@@ -311,6 +311,7 @@ Abre o **seletor de pasta nativo do Windows** no PC e espera a escolha.
 { "autostart": false, "port": 8090, "version": "2.0.0", "dataDir": "C:\\Users\\…\\AppData\\Local\\Watersong", "restartRequired": false, "installed": true }
 ```
 - `installed`: `true` no app instalado pelo `.exe`; `false` em dev e testes (o `autostart` usa a implementação falsa).
+- `port`: a porta **em uso** agora. Depois de um `PATCH` com outra porta, continua a atual até reiniciar, com `restartRequired: true`.
 
 #### `PATCH /api/settings/system`
 ```json
