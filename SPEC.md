@@ -131,28 +131,28 @@ Favoritos, playlists e plays passam a referenciar `track_key`, não o id local d
 ## Tarefas (em ordem)
 
 ### Etapa 1: app Windows
-- [ ] 1. **Tech Lead:**
+- [x] 1. **Tech Lead:**
   - mover o SPEC do MVP para `docs/spec-mvp.md`;
   - atualizar `docs/api-contract.md` (novos endpoints, rotas só locais, `track_key` nas respostas de favoritos, playlists e plays);
   - aplicar o novo `CLAUDE.md` e configurar os caches dentro do workspace.
-- [ ] 2. **Back:** SQLite + Flyway (novo baseline para SQLite com todas as tabelas acima, FTS5 e colunas de sync), Spring Session JDBC no SQLite e `WATERSONG_DATA_DIR`. Remover a dependência de Postgres do app.
-- [ ] 3. **Back:** `track_key` (normalização + testes de tabela) e favoritos/playlists/plays por chave; seletor de perfil local (`/api/auth/profiles`, `/api/auth/select`) e importação dos dados do MVP (`POST /api/settings/import/mvp`).
-- [ ] 4. **Back:** `library_roots`
+- [x] 2. **Back:** SQLite + Flyway (novo baseline para SQLite com todas as tabelas acima, FTS5 e colunas de sync), Spring Session JDBC no SQLite e `WATERSONG_DATA_DIR`. Remover a dependência de Postgres do app.
+- [x] 3. **Back:** `track_key` (normalização + testes de tabela) e favoritos/playlists/plays por chave; seletor de perfil local (`/api/auth/profiles`, `/api/auth/select`) e importação dos dados do MVP (`POST /api/settings/import/mvp`).
+- [x] 4. **Back:** `library_roots`
   - scanner de várias pastas;
   - status offline;
   - remoção de pasta e de arquivos sumidos;
   - recusa de pasta dentro de outra;
   - seletor nativo (`POST /api/settings/roots/pick`) e o guarda das rotas só locais.
-- [ ] 5. **Back:** busca FTS5 + tolerância a erro, mantendo os critérios do MVP.
-- [ ] 6. **Back:** servir o build do `apps/web` pelo próprio jar, escutar só em 127.0.0.1, porta configurável.
-- [ ] 7. **Front:**
+- [x] 5. **Back:** busca FTS5 + tolerância a erro, mantendo os critérios do MVP.
+- [x] 6. **Back:** servir o build do `apps/web` pelo próprio jar, escutar só em 127.0.0.1, porta configurável.
+- [x] 7. **Front:**
   - tela **Configurações** (Pastas, Sistema e uma seção Sincronização ainda desativada);
   - **assistente de primeira execução**;
   - estado "não está neste aparelho";
   - ocultar configurações locais quando o acesso é remoto;
   - refatorar o acesso a dados para uma interface **`DataSource`** (implementação HTTP hoje; a local entra na etapa 3);
   - seletor de perfil ("Quem está ouvindo?") no acesso local e botão "Importar dados do MVP" nas Configurações.
-- [ ] 8. **Back + Tech Lead:** empacotamento
+- [ ] 8. **Back + Tech Lead:** empacotamento *(Código e instalador prontos em `dist\exe`; falta o roteiro manual do Francisco, `tests/manual/instalacao-windows.md`.)*
   - jpackage (instalação por usuário);
   - bandeja;
   - instância única;
@@ -160,7 +160,7 @@ Favoritos, playlists e plays passam a referenciar `track_key`, não o id local d
   - "abrir com o Windows";
   - logs em `WATERSONG_DATA_DIR`;
   - script `build-installer` que gera o `.exe` dentro do workspace.
-- [ ] 9. **QA:**
+- [x] 9. **QA:** *(Aprovada pelo QA em main @ ac8b491: contrato 426/426, e2e 32/32, track_key 75/75. C1, C6 e C5 no iPhone ficam no roteiro manual.)*
   - fixtures com **2+ pastas**;
   - simulação de pasta offline;
   - testes da `track_key`;
