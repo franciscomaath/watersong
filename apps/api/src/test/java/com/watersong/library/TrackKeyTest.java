@@ -2,6 +2,8 @@ package com.watersong.library;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -121,5 +123,34 @@ class TrackKeyTest {
     void principalArtistCutsAtFeat() {
         assertThat(TrackKey.principalArtist("Djavan feat. Alcione")).isEqualTo("djavan");
         assertThat(TrackKey.of("Djavan feat. Alcione", "Oceano")).isEqualTo(TrackKey.of("Djavan", "Oceano"));
+    }
+
+    /** K91 (QA): "(feat. ...)" entre parênteses no ARTISTA some; a música vira a mesma chave. */
+    @Test
+    void featuringInsideBracketsOfTheArtistIsDropped() {
+        assertThat(TrackKey.principalArtist("João Teste (feat. Convidada)")).isEqualTo("joao teste");
+        assertThat(TrackKey.of("João Teste (feat. Convidada)", "Correnteza"))
+                .isEqualTo(TrackKey.of("João Teste", "Correnteza"));
+        assertThat(TrackKey.principalArtist("João Teste [ft. Fulano]")).isEqualTo("joao teste");
+    }
+
+    /** Tabela do QA (tests/fixtures/track-key-cases.json): texto antes do SHA-1 e grupos de mesma chave. */
+    @Test
+    void qaTableMatches() throws Exception {
+        Path file = Path.of("..", "..", "tests", "fixtures", "track-key-cases.json");
+        tools.jackson.databind.JsonNode cases = new tools.jackson.databind.json.JsonMapper().readTree(Files.readString(file))
+                .get("cases");
+        java.util.Map<String, String> groupKey = new java.util.HashMap<>();
+        int checked = 0;
+        for (tools.jackson.databind.JsonNode c : cases) {
+            if (c.path("ambiguous").asBoolean(false) || !c.has("expected")) {
+                continue;
+            }
+            String artist = c.path("artist").asString(), title = c.path("title").asString();
+            String text = TrackKey.principalArtist(artist) + "|" + TrackKey.normalizeTitle(title);
+            assertThat(text).as(c.path("id").asString()).isEqualTo(c.get("expected").asString());
+            checked++;
+        }
+        assertThat(checked).isGreaterThan(40);
     }
 }
