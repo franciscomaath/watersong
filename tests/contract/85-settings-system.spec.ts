@@ -43,7 +43,8 @@ test('porta válida → restartRequired true; voltar para a atual → false', as
   const ctx = await loginAs(0);
   const a = await ctx.patch('/api/settings/system', { data: { port: 8091 } });
   expect(a.status(), await a.text()).toBe(200);
-  expect(await a.json()).toMatchObject({ port: 8091, restartRequired: true });
+  // `port` é a porta EM USO (o front, desde e72eea4, mostra a salva à parte e "agora ele usa a {port}")
+  expect(await a.json()).toMatchObject({ port: 8081, restartRequired: true });
   // a porta só vale depois de reiniciar: a API continua respondendo na 8081
   expect((await ctx.get('/api/me')).status()).toBe(200);
   const b = await ctx.patch('/api/settings/system', { data: { port: 8081 } });

@@ -101,8 +101,9 @@ test.describe('o que entrou', () => {
     expect(new Set(positions).size, 'positions únicas').toBe(positions.length);
     cases.forEach((c, i) => {
       const item = full.items![i];
-      expect.soft(item.title, `${c.id}: ordem/cópia do título`).toBe(c.title);
-      expect.soft(item.artistName, `${c.id}: cópia do artista`).toBe(c.artist);
+      // a cópia pode vir sem os espaços das pontas (o back apara, como no scanner); o miolo fica igual
+      expect.soft(item.title, `${c.id}: ordem/cópia do título`).toBe(c.title.trim());
+      expect.soft(item.artistName, `${c.id}: cópia do artista`).toBe(c.artist.trim());
       if (c.ambiguous) {
         if (item.trackKey !== sha1(c.expected)) test.info().annotations.push({ type: 'ambíguo', description: `${c.id}: "${c.artist}" / "${c.title}" → chave ≠ sha1("${c.expected}") (${c.note})` });
       } else {

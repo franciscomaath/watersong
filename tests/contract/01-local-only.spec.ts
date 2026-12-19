@@ -2,7 +2,8 @@
 // "Pelo Tailscale (iPhone), Configurações não aparece e /api/settings/** dá 403."
 //
 // Aceita só com Host localhost/127.0.0.1 (com ou sem porta) E sem X-Forwarded-For, X-Forwarded-Host,
-// X-Forwarded-Proto, Forwarded nem qualquer Tailscale-* (sem diferenciar maiúsculas). Senão 403 com
+// X-Forwarded-Proto, X-Forwarded-Port, X-Real-IP, Via, Forwarded nem qualquer Tailscale-*
+// (sem diferenciar maiúsculas; lista ampliada no contrato em main 6281bc0). Senão 403 com
 // detail "Disponível só no próprio computador". O guarda roda ANTES da autenticação (403, não 401).
 // O Host é trocado com node:http (raw), porque o APIRequestContext não deixa.
 import { expect, test } from '@playwright/test';
@@ -35,6 +36,10 @@ const REMOTE_HEADERS: Record<string, string>[] = [
   { 'x-forwarded-for': '127.0.0.1' }, // mesmo dizendo 127.0.0.1: a presença já basta
   { 'X-Forwarded-Host': 'pc.tail1234.ts.net' },
   { 'X-Forwarded-Proto': 'https' },
+  { 'X-Forwarded-Port': '443' },
+  { 'X-Real-IP': '100.101.102.103' },
+  { Via: '1.1 caddy' },
+  { 'x-real-ip': '127.0.0.1' },
   { Forwarded: 'for=100.101.102.103;proto=https;host=pc.tail1234.ts.net' },
   { 'Tailscale-User-Login': 'francisco@example.com' },
   { 'Tailscale-User-Name': 'Francisco' },
