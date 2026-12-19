@@ -115,8 +115,9 @@ function System() {
   const sys = useSystemSettings()
   const update = useUpdateSystem()
   const [port, setPort] = useState('')
+  const [savedPort, setSavedPort] = useState<number | null>(null)
   const s = sys.data
-  const shown = port === '' ? String(s?.port ?? '') : port
+  const shown = port === '' ? String(savedPort ?? s?.port ?? '') : port
   const portNum = Number(shown)
   const portValid = Number.isInteger(portNum) && portNum >= 1024 && portNum <= 65535
 
@@ -144,19 +145,19 @@ function System() {
               className="flex flex-col gap-2"
               onSubmit={(e) => {
                 e.preventDefault()
-                if (portValid) update.mutate({ port: portNum }, { onSuccess: () => setPort('') })
+                if (portValid) update.mutate({ port: portNum }, { onSuccess: () => { setSavedPort(portNum); setPort('') } })
               }}
             >
               <label className="flex flex-col gap-1 text-sm text-muted">
                 Porta
                 <div className="flex gap-2">
                   <input className={fieldCls} inputMode="numeric" value={shown} onChange={(e) => setPort(e.target.value)} aria-invalid={!portValid} />
-                  <button type="submit" disabled={!portValid || portNum === s.port || update.isPending} className="h-12 shrink-0 rounded-full bg-water px-5 font-bold text-on-water disabled:opacity-60">Salvar</button>
+                  <button type="submit" disabled={!portValid || portNum === (savedPort ?? s.port) || update.isPending} className="h-12 shrink-0 rounded-full bg-water px-5 font-bold text-on-water disabled:opacity-60">Salvar</button>
                 </div>
               </label>
               {!portValid && <p role="alert" className="text-sm text-red-400">Use um número entre 1024 e 65535.</p>}
             </form>
-            {s.restartRequired && <p role="status" className="rounded-lg bg-panel p-3 text-sm">A nova porta ({s.port}) vale depois de fechar e abrir o Watersong de novo.</p>}
+            {s.restartRequired && <p role="status" className="rounded-lg bg-panel p-3 text-sm">{savedPort ? `A porta ${savedPort} vale` : 'A nova porta vale'} depois de fechar e abrir o Watersong de novo (agora ele usa a {s.port}).</p>}
             {update.isError && <p role="alert" className="text-sm text-red-400">{errorText(update.error, 'Não foi possível salvar.')}</p>}
             <p className="text-sm text-muted">Versão {s.version}</p>
             <p className="break-all text-sm text-muted">Dados em {s.dataDir}</p>
