@@ -22,6 +22,7 @@ public final class TrackKey {
     private static final Pattern PRINCIPAL_END = Pattern.compile(";|/|\\s+(?:feat\\b|ft\\.|featuring\\b)");
     private static final Pattern DASHES = Pattern.compile("\\s+[\u2013\u2014]\\s+");
     private static final Pattern FEAT_NOTE = Pattern.compile("^\\s*(?:feat|ft|featuring)\\b.*");
+    private static final Pattern FEAT_GROUP = Pattern.compile("[(\\[]\\s*(?:feat|ft|featuring)\\b[^()\\[\\]]*[)\\]]");
     private static final Pattern APOSTROPHES = Pattern.compile("['’‘`´]");
     private static final Pattern PUNCTUATION = Pattern.compile("[^\\p{L}\\p{N}&]+");
     private static final Pattern YEAR = Pattern.compile("\\b(?:19|20)\\d{2}\\b");
@@ -38,7 +39,7 @@ public final class TrackKey {
 
     /** Artista principal já normalizado: até o primeiro {@code ;}, {@code /}, " feat" ou " ft.". */
     static String principalArtist(String artist) {
-        String text = lowerWithoutAccents(artist == null ? "" : artist);
+        String text = FEAT_GROUP.matcher(lowerWithoutAccents(artist == null ? "" : artist)).replaceAll(" ");
         Matcher end = PRINCIPAL_END.matcher(text);
         if (end.find()) {
             text = text.substring(0, end.start());

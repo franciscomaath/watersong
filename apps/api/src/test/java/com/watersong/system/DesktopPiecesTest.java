@@ -76,13 +76,20 @@ class DesktopPiecesTest {
     @Test
     void fakeTrayRunsTheMenuActions() {
         FakeTray tray = new FakeTray();
-        int[] clicks = new int[2];
-        tray.install(() -> clicks[0]++, () -> clicks[1]++);
+        int[] clicks = new int[3];
+        tray.install(() -> clicks[0]++, () -> clicks[1]++, () -> clicks[2]++);
         assertThat(tray.installed()).isTrue();
         tray.clickOpen();
+        tray.clickScanNow();
         tray.clickQuit();
         tray.remove();
         assertThat(tray.installed()).isFalse();
-        assertThat(clicks).containsExactly(1, 1);
+        assertThat(clicks).containsExactly(1, 1, 1);
+    }
+
+    @Test
+    void trayMenuHasTheSpecItemsInOrder() {
+        assertThat(AwtTray.MENU_LABELS).containsExactly("Abrir Watersong", "Ler biblioteca agora",
+                "Sincronizar agora", "Sair");
     }
 }

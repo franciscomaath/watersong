@@ -1,5 +1,6 @@
 package com.watersong.system;
 
+import com.watersong.library.LibraryScanService;
 import java.io.IOException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,14 +23,16 @@ class DesktopShell {
     private final boolean openWindow;
     private final ApplicationContext context;
     private final SingleInstanceHolder holder;
+    private final LibraryScanService scans;
 
-    DesktopShell(TraySupport tray, AppWindow window, ApplicationContext context, SingleInstanceHolder holder,
+    DesktopShell(TraySupport tray, AppWindow window, ApplicationContext context, SingleInstanceHolder holder, LibraryScanService scans,
             @Value("${watersong.desktop:false}") boolean desktop,
             @Value("${watersong.desktop.open-window:true}") boolean openWindow) {
         this.tray = tray;
         this.window = window;
         this.context = context;
         this.holder = holder;
+        this.scans = scans;
         this.desktop = desktop;
         this.openWindow = openWindow;
     }
@@ -48,7 +51,7 @@ class DesktopShell {
                 log.warn("Não foi possível publicar a porta: {}", e.getMessage());
             }
         });
-        tray.install(() -> window.open(url), this::quit);
+        tray.install(() -> window.open(url), scans::start, this::quit);
         if (openWindow) {
             window.open(url);
         }

@@ -111,6 +111,9 @@ class MvpImportTest {
         importFile("{\"format\":\"outra-coisa\",\"version\":1}", LOCAL).andExpect(status().isBadRequest());
         importFile("{\"format\":\"watersong-mvp-export\",\"version\":2}", LOCAL).andExpect(status().isBadRequest());
         importFile("{\"format\":\"watersong-mvp-export\"}", LOCAL).andExpect(status().isBadRequest());
+        // versão como texto ou decimal não vira 1 (BUG-015) e nada é importado
+        importFile(VALID.replace("\"version\": 1", "\"version\": \"1\""), LOCAL).andExpect(status().isBadRequest());
+        importFile(VALID.replace("\"version\": 1", "\"version\": 1.5"), LOCAL).andExpect(status().isBadRequest());
         importFile("não é json", LOCAL).andExpect(status().isBadRequest());
         importFile(VALID.replace("2026-12-15T21:40:00.000Z", "ontem"), LOCAL).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors['favorites[0].createdAt']").exists());

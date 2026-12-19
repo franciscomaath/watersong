@@ -18,20 +18,33 @@ import org.springframework.stereotype.Component;
 public class AwtTray implements TraySupport {
 
     private static final Logger log = LoggerFactory.getLogger(AwtTray.class);
+    static final String OPEN_LABEL = "Abrir Watersong";
+    static final String SCAN_LABEL = "Ler biblioteca agora";
+    static final String SYNC_LABEL = "Sincronizar agora";
+    static final String QUIT_LABEL = "Sair";
+    /** Itens do menu, na ordem; o separador fica antes de "Sair". */
+    static final java.util.List<String> MENU_LABELS = java.util.List.of(OPEN_LABEL, SCAN_LABEL, SYNC_LABEL, QUIT_LABEL);
+
     private TrayIcon icon;
 
     @Override
-    public synchronized void install(Runnable open, Runnable quit) {
+    public synchronized void install(Runnable open, Runnable scanNow, Runnable quit) {
         if (GraphicsEnvironment.isHeadless() || !SystemTray.isSupported()) {
             log.warn("Bandeja do sistema indisponível");
             return;
         }
         PopupMenu menu = new PopupMenu();
-        MenuItem openItem = new MenuItem("Abrir Watersong");
+        MenuItem openItem = new MenuItem(OPEN_LABEL);
         openItem.addActionListener(e -> open.run());
-        MenuItem quitItem = new MenuItem("Sair");
+        MenuItem scanItem = new MenuItem(SCAN_LABEL);
+        scanItem.addActionListener(e -> scanNow.run());
+        MenuItem syncItem = new MenuItem(SYNC_LABEL);
+        syncItem.setEnabled(false); // etapa 2 (sincronização)
+        MenuItem quitItem = new MenuItem(QUIT_LABEL);
         quitItem.addActionListener(e -> quit.run());
         menu.add(openItem);
+        menu.add(scanItem);
+        menu.add(syncItem);
         menu.addSeparator();
         menu.add(quitItem);
         icon = new TrayIcon(image(), "Watersong", menu);

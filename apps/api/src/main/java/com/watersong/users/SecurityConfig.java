@@ -45,7 +45,8 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/setup/state", "/api/auth/profiles").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/select").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/setup").permitAll()
-                        .requestMatchers("/api/settings/roots", "/api/settings/roots/**").access((authentication, context) ->
+                        // única rota de pastas aberta na primeira execução (contrato §1); o resto pede sessão
+                        .requestMatchers(HttpMethod.POST, "/api/settings/roots/pick").access((authentication, context) ->
                                 new AuthorizationDecision(!setup.completed() || isLoggedIn(authentication.get())))
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll())

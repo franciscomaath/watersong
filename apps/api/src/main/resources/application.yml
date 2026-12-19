@@ -10,6 +10,12 @@ spring:
     timeout: 30d
     jdbc:
       initialize-schema: never # as tabelas vêm da migração V2
+  jackson:
+    # tipos estritos: "1" não vira 1 e 8090.5 não vira 8090 (BUG-015)
+    mapper:
+      allow-coercion-of-scalars: false
+    deserialization:
+      accept-float-as-int: false
   mvc:
     problemdetails:
       enabled: true

@@ -25,7 +25,7 @@ public class RootsManager {
 
     private static final Logger log = LoggerFactory.getLogger(RootsManager.class);
 
-    public record RootInfo(long id, String path, String label, boolean enabled, String status, Long lastScanAt,
+    public record RootInfo(long id, String path, String label, boolean enabled, String status, String lastScanAt,
                            int trackCount, boolean scanning) {
     }
 
@@ -50,7 +50,12 @@ public class RootsManager {
                 .query((rs, n) -> Map.entry(rs.getLong("root_id"), rs.getInt("n"))).list().stream()
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
         return roots.all().stream().map(r -> new RootInfo(r.id(), r.path(), r.label(), r.enabled(), r.status(),
-                r.lastScanAt(), counts.getOrDefault(r.id(), 0), scanService.isScanning(r.id()))).toList();
+                isoOrNull(r.lastScanAt()), counts.getOrDefault(r.id(), 0), scanService.isScanning(r.id()))).toList();
+    }
+
+    /** ISO-8601 UTC, ou null enquanto a pasta não foi lida nenhuma vez. */
+    static String isoOrNull(Long epochMillis) {
+        return epochMillis == null || epochMillis <= 0 ? null : java.time.Instant.ofEpochMilli(epochMillis).toString();
     }
 
     public RootInfo get(long id) {
