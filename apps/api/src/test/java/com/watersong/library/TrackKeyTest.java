@@ -97,4 +97,29 @@ class TrackKeyTest {
     void titleMadeOnlyOfVersionNoteIsNotEmpty() {
         assertThat(TrackKey.normalizeTitle("(1999)")).isEqualTo("1999");
     }
+
+    /** K90: travessão (en/em dash) vale como hífen. */
+    @Test
+    void dashesCountAsHyphen() {
+        assertThat(TrackKey.of("Djavan", "Oceano \u2013 Remastered 2011")).isEqualTo(TrackKey.of("Djavan", "Oceano"));
+        assertThat(TrackKey.of("Djavan", "Oceano \u2014 2011 Remaster")).isEqualTo(TrackKey.of("Djavan", "Oceano"));
+        assertThat(TrackKey.of("Djavan", "Oceano \u2013 Ao Vivo")).isEqualTo(TrackKey.of("Djavan", "Oceano - Ao Vivo"));
+    }
+
+    /** K91: feat. só some até o fecha-parênteses; "(Ao Vivo)" depois dele permanece. */
+    @Test
+    void featuringIsRemovedOnlyInsideItsOwnBrackets() {
+        assertThat(TrackKey.of("Djavan", "Oceano (feat. Fulano) (Ao Vivo)"))
+                .isEqualTo(TrackKey.of("Djavan", "Oceano (Ao Vivo)"))
+                .isNotEqualTo(TrackKey.of("Djavan", "Oceano"));
+        assertThat(TrackKey.of("Djavan", "Oceano [ft. Fulano] [Acústico]"))
+                .isEqualTo(TrackKey.of("Djavan", "Oceano [Acústico]"));
+    }
+
+    /** K92 */
+    @Test
+    void principalArtistCutsAtFeat() {
+        assertThat(TrackKey.principalArtist("Djavan feat. Alcione")).isEqualTo("djavan");
+        assertThat(TrackKey.of("Djavan feat. Alcione", "Oceano")).isEqualTo(TrackKey.of("Djavan", "Oceano"));
+    }
 }
