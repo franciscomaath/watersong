@@ -62,6 +62,14 @@ class SystemSettingsTest extends ApiTest {
     }
 
     @Test
+    void portOfWrongTypeIs400WithFieldError() throws Exception {
+        patchJson("{\"port\":\"abc\"}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.port").exists());
+        patchJson("{\"port\":8090.5}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.port").exists());
+        patchJson("{\"port\":\"9000\"}").andExpect(status().isBadRequest());
+        patchJson("{}").andExpect(jsonPath("$.restartRequired").value(false));
+    }
+
+    @Test
     void notAvailableOutsideTheComputer() throws Exception {
         mvc.perform(get("/api/settings/system").header("Host", "x.ts.net").cookie(ana)).andExpect(status().isForbidden());
         mvc.perform(patch("/api/settings/system").header("Host", "x.ts.net").cookie(ana)

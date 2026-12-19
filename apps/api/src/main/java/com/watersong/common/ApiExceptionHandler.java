@@ -44,6 +44,12 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
                 "Corpo da requisição ausente ou com JSON inválido");
+        if (ex.getCause() instanceof tools.jackson.databind.DatabindException databind
+                && !databind.getPath().isEmpty()) {
+            String field = databind.getPath().stream().map(r -> r.getPropertyName() != null ? r.getPropertyName()
+                    : "[" + r.getIndex() + "]").reduce("", (a, b) -> b.startsWith("[") || a.isEmpty() ? a + b : a + "." + b);
+            problem.setProperty("errors", Map.of(field, "valor de tipo inválido"));
+        }
         return handleExceptionInternal(ex, problem, headers, status, request);
     }
 

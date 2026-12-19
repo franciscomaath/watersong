@@ -66,7 +66,13 @@ class AuthController {
     /** Só local (LocalOnlyFilter): entra como o perfil escolhido, sem senha. */
     @PostMapping("/api/auth/select")
     UserDto select(@Valid @RequestBody SelectRequest body, HttpServletRequest request, HttpServletResponse response) {
-        AuthenticatedUser user = accounts.findById(body.userId().trim())
+        String id = body.userId().trim();
+        try {
+            java.util.UUID.fromString(id);
+        } catch (IllegalArgumentException e) {
+            throw new com.watersong.common.ValidationFailedException(java.util.Map.of("userId", "informe o id do perfil (UUID)"));
+        }
+        AuthenticatedUser user = accounts.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Perfil não existe"));
         sessions.start(user, request, response);
         return UserDto.of(user, LocalRequest.isLocal(request));

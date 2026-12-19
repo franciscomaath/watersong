@@ -56,6 +56,11 @@ class ProfilesTest extends ApiTest {
         mvc.perform(post("/api/auth/select").header("Host", LOCAL).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"userId\":\"00000000-0000-7000-8000-000000000000\"}"))
                 .andExpect(status().isNotFound());
+        // userId que não é UUID (texto ou número) é 400, não 404 (BUG-015)
+        for (String bad : new String[] {"\"qa_ana\"", "1", "\"\""}) {
+            mvc.perform(post("/api/auth/select").header("Host", LOCAL).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"userId\":" + bad + "}")).andExpect(status().isBadRequest());
+        }
         mvc.perform(post("/api/auth/select").header("Host", LOCAL).contentType(MediaType.APPLICATION_JSON)
                         .content("{}")).andExpect(status().isBadRequest());
         mvc.perform(post("/api/auth/select").header("Host", LOCAL).contentType(MediaType.APPLICATION_JSON)
