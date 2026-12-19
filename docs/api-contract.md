@@ -34,7 +34,7 @@ Endpoints fora do `SPEC.md` não entram. O contrato do MVP está no histórico d
 ### 1.1 Rotas só locais (`/api/settings/**`, `/api/setup/**`, `/api/auth/profiles`, `/api/auth/select`)
 Aceitas **somente** quando as duas condições valem:
 1. O cabeçalho `Host` é `localhost` ou `127.0.0.1` (com ou sem porta);
-2. a requisição **não** tem nenhum destes cabeçalhos: `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto`, `Forwarded`, nem qualquer cabeçalho que comece com `Tailscale-` (sem diferenciar maiúsculas).
+2. a requisição **não** tem nenhum destes cabeçalhos: `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Forwarded-Port`, `X-Real-IP`, `Via`, `Forwarded`, nem qualquer cabeçalho que comece com `Tailscale-` (sem diferenciar maiúsculas).
 
 Senão: `403` com ProblemDetail (`"detail": "Disponível só no próprio computador"`).
 Olhar o IP de origem **não** basta: o `tailscale serve` também chega por `127.0.0.1`.
