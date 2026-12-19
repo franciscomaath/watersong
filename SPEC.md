@@ -57,10 +57,11 @@ Transformar o Watersong num **app instalado** (`.exe` no Windows, depois `.apk` 
 - **`norm`:**
   - NFKD, remove acentos, minúsculas;
   - remove trechos entre parênteses ou colchetes **e** sufixos após " - " que contenham `remaster`, `remastered`, `remasterizado`, `deluxe`, `mono`, `stereo`, `version`/`versão` + ano, ou só um ano;
-  - remove `feat.`/`ft.`/`featuring` e o que vem depois;
+  - o travessão (" – " e " — ") vale como " - " (ex.: "– Remastered 2011" sai igual a "- Remastered 2011");
+  - remove `feat.`/`ft.`/`featuring` e o que vem depois **até fechar o parêntese ou colchete em que está** (ou até o fim, se estiver solto);
   - remove pontuação e junta espaços.
-  - **Mantém** `live`/`ao vivo`/`acoustic`/`acústico`: são versões diferentes.
-- **`artista_principal`:** o artista da faixa até o primeiro `;`, ` feat`, ` ft.` ou `/`. O `&` é mantido (ex.: "Simon & Garfunkel").
+  - **Mantém** `live`/`ao vivo`/`acoustic`/`acústico`: são versões diferentes. Ex.: "Música (feat. X) (Ao Vivo)" tem a mesma chave de "Música (Ao Vivo)", e não a da versão de estúdio.
+- **`artista_principal`:** o artista da faixa até o primeiro `;`, ` feat`, ` ft.` ou `/` (ex.: "Djavan feat. Alcione" → "Djavan"). O `&` é mantido (ex.: "Simon & Garfunkel").
 - **Duração só desempata:** se houver mais de uma faixa local com a mesma chave, vale a de duração mais próxima.
 - Implementação com **testes de tabela** (entrada → chave esperada), incluindo exemplos com "(2015 Remaster)" e "- Remastered 2011".
 
