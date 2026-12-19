@@ -20,6 +20,8 @@ public final class TrackKey {
     private static final Pattern DASH_SUFFIX = Pattern.compile("\\s+-\\s+([^-]*)$");
     private static final Pattern FEATURING = Pattern.compile("(?:^|\\s*[(\\[]?\\s*)\\b(?:feat|ft|featuring)\\b.*$");
     private static final Pattern PRINCIPAL_END = Pattern.compile(";|/|\\s+(?:feat\\b|ft\\.|featuring\\b)");
+    private static final Pattern DASHES = Pattern.compile("\\s+[\u2013\u2014]\\s+");
+    private static final Pattern FEAT_NOTE = Pattern.compile("^\\s*(?:feat|ft|featuring)\\b.*");
     private static final Pattern APOSTROPHES = Pattern.compile("['’‘`´]");
     private static final Pattern PUNCTUATION = Pattern.compile("[^\\p{L}\\p{N}&]+");
     private static final Pattern YEAR = Pattern.compile("\\b(?:19|20)\\d{2}\\b");
@@ -46,7 +48,7 @@ public final class TrackKey {
 
     /** Título normalizado: sem versão/remaster/feat, sem pontuação; mantém live e acústico. */
     static String normalizeTitle(String title) {
-        String text = lowerWithoutAccents(title == null ? "" : title);
+        String text = DASHES.matcher(lowerWithoutAccents(title == null ? "" : title)).replaceAll(" - ");
         text = removeVersionGroups(text);
         text = removeVersionSuffixes(text);
         text = FEATURING.matcher(text).replaceFirst("");
@@ -82,7 +84,7 @@ public final class TrackKey {
 
     /** "2015 Remaster", "Remastered 2011", "Deluxe", "Mono", "Versão 2009", "1999"… */
     private static boolean isVersionNote(String note) {
-        if (ONLY_YEAR.matcher(note).matches() || REMASTER.matcher(note).find()) {
+        if (FEAT_NOTE.matcher(note).matches() || ONLY_YEAR.matcher(note).matches() || REMASTER.matcher(note).find()) {
             return true;
         }
         return VERSION.matcher(note).find() && YEAR.matcher(note).find();

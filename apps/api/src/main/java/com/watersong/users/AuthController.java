@@ -29,10 +29,12 @@ class AuthController {
 
     private final AuthenticationManager authenticationManager;
     private final SessionStarter sessions;
+    private final UserAccounts accounts;
 
-    AuthController(AuthenticationManager authenticationManager, SessionStarter sessions) {
+    AuthController(AuthenticationManager authenticationManager, SessionStarter sessions, UserAccounts accounts) {
         this.authenticationManager = authenticationManager;
         this.sessions = sessions;
+        this.accounts = accounts;
     }
 
     @PostMapping("/api/auth/login")
@@ -45,6 +47,27 @@ class AuthController {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuário ou senha inválidos");
         }
         AuthenticatedUser user = (AuthenticatedUser) authentication.getPrincipal();
+        sessions.start(user, request, response);
+        return UserDto.of(user, LocalRequest.isLocal(request));
+    }
+
+    record ProfileDto(String id, String username, String displayName) {
+    }
+
+    record SelectRequest(@NotBlank(message = "não pode ser vazio") String userId) {
+    }
+
+    /** Só local (LocalOnlyFilter): seletor "Quem está ouvindo?", sem senha. */
+    @GetMapping("/api/auth/profiles")
+    java.util.List<ProfileDto> profiles() {
+        return accounts.profiles().stream().map(u -> new ProfileDto(u.id(), u.username(), u.displayName())).toList();
+    }
+
+    /** Só local (LocalOnlyFilter): entra como o perfil escolhido, sem senha. */
+    @PostMapping("/api/auth/select")
+    UserDto select(@Valid @RequestBody SelectRequest body, HttpServletRequest request, HttpServletResponse response) {
+        AuthenticatedUser user = accounts.findById(body.userId().trim())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Perfil não existe"));
         sessions.start(user, request, response);
         return UserDto.of(user, LocalRequest.isLocal(request));
     }

@@ -29,6 +29,14 @@ public class UserAccounts {
         return users.findByUsername(username).orElseThrow().withoutPassword();
     }
 
+    public java.util.List<AuthenticatedUser> profiles() {
+        return users.list();
+    }
+
+    public Optional<AuthenticatedUser> findById(String id) {
+        return users.findById(id);
+    }
+
     public Optional<AuthenticatedUser> find(String username) {
         return users.findByUsername(username).map(AuthenticatedUser::withoutPassword);
     }
