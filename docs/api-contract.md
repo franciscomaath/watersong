@@ -308,8 +308,9 @@ Abre o **seletor de pasta nativo do Windows** no PC e espera a escolha.
 
 #### `GET /api/settings/system`
 ```json
-{ "autostart": false, "port": 8090, "version": "2.0.0", "dataDir": "C:\\Users\\…\\AppData\\Local\\Watersong", "restartRequired": false }
+{ "autostart": false, "port": 8090, "version": "2.0.0", "dataDir": "C:\\Users\\…\\AppData\\Local\\Watersong", "restartRequired": false, "installed": true }
 ```
+- `installed`: `true` no app instalado pelo `.exe`; `false` em dev e testes (o `autostart` usa a implementação falsa).
 
 #### `PATCH /api/settings/system`
 ```json
