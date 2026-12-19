@@ -68,8 +68,12 @@ class FirstRunSetupTest {
         mvc.perform(get("/api/setup/state").header("Host", LOCAL))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.completed").value(false))
                 .andExpect(jsonPath("$.hasRoots").value(false)).andExpect(jsonPath("$.hasProfiles").value(false));
-        // sem perfil ainda: pastas podem ser vistas sem login (somente local)
-        mvc.perform(get("/api/settings/roots").header("Host", LOCAL)).andExpect(status().isOk());
+        // primeira execução: só setup/state, setup e roots/pick ficam abertos; o resto pede sessão (BUG-016)
+        mvc.perform(get("/api/settings/roots").header("Host", LOCAL)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/settings/roots").header("Host", LOCAL).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"path\":\"x\"}")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/settings/roots/pick").header("Host", LOCAL)).andExpect(status().is(org.hamcrest.Matchers
+                .not(org.hamcrest.Matchers.anyOf(org.hamcrest.Matchers.is(401), org.hamcrest.Matchers.is(403)))));
         mvc.perform(get("/api/settings/roots").header("Host", "meu-pc.ts.net")).andExpect(status().isForbidden());
         mvc.perform(get("/api/me")).andExpect(status().isUnauthorized());
 
