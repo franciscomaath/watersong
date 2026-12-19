@@ -2,22 +2,28 @@
 
 ## v2, etapa 1: critérios de pronto
 
-Última rodada: **19/12/2026**, `main @ fc9fee6` mesclada em `test/qa`, API v2 (SQLite) 8081 + Vite 5174, dados novos (`qa-env up --ref main`).
-- Contrato: 426 testes, **359 passaram, 6 falharam, 61 não rodaram** (suítes em série param no 1º erro) → `tests/.work/v2-fc9-contract.txt`. Rodando de novo só as suítes em série sem os 3 erros que as travam: 40 passaram, 1 falhou (K91), 3 não rodaram → `v2-fc9-rest.txt`.
-- e2e (Chromium do cache do workspace, 1366px e 390px): **32 passaram, 0 falharam** → `v2-fc9-e2e.txt`.
-- Tabela da track_key: `node scripts/track-key-crosscheck.mjs main` → 75 casos, 74 iguais, só K91 diverge (BUG-014).
+Última rodada: **19/12/2026**, `main @ ac8b491` (correções dos BUG-012 a 016) mesclada em `test/qa`, API v2 (SQLite) 8081 + Vite 5174, dados novos (`qa-env up --ref main`).
+- Contrato: **426 passaram, 0 falharam** → `tests/.work/v2-ac8-contract.txt`.
+- Importação do MVP com dados novos (`contract/65`, `90`, `99`): **39 passaram**, contagem exata de 3 favoritos → `v2-ac8-import-novo.txt`. Na suíte completa, um favorito apagado antes (lápide de sync) não volta a ser importado; o teste `65` aceita isso (última escrita vence).
+- e2e (Chromium do cache do workspace, 1366px e 390px): **32 passaram, 0 falharam** → `v2-ac8-e2e.txt`.
+- Tabela da track_key: `node scripts/track-key-crosscheck.mjs main` → **75 casos, 75 iguais**.
+- Instalador para o roteiro manual: `watersong\dist\exe\Watersong-2.0.0.exe`, gerado pelo TL a partir de `ac8b491`.
+
+Rodada anterior (`fc9fee6`): contrato 359 ✓ / 6 ✗ / 61 não rodaram, e2e 32 ✓, track_key 74/75 → `v2-fc9-*.txt`.
 
 | # | Critério (SPEC etapa 1) | Automático | Teste | Status |
 |---|---|---|---|---|
 | 1 | Instala pelo .exe num Windows limpo sem Docker/Java, janela própria, assistente | não (o QA não executa o .exe) | `manual/instalacao-windows.md` A–C | ⚠️ manual |
-| 2 | Duas pastas lidas; desconectar uma esconde as faixas; reconectar sem reler tudo | API e tela | `contract/15-roots-offline`, `e2e/07-offline` | ✅ (BUG-012: `lastScanAt` em epoch) |
+| 2 | Duas pastas lidas; desconectar uma esconde as faixas; reconectar sem reler tudo | API e tela | `contract/15-roots-offline`, `e2e/07-offline` | ✅ |
 | 3 | Busca `joao` → João, `coreteza` → Correnteza | API e tela | `contract/30-search`, `e2e/02-fluxo`, `e2e/05-busca-artista` | ✅ |
 | 4 | Favorito de faixa removida fica como "não está neste aparelho" | API e tela | `contract/15-roots-offline`, `e2e/07-offline` | ✅ |
 | 5 | Pelo Tailscale (iPhone), sem Configurações e `/api/settings/**` → 403 | API (cabeçalhos de proxy e Tailscale) e tela com `Tailscale-User-Login` | `contract/01-local-only`, `e2e/01-shell` | ✅ automático · ⚠️ iPhone real (`manual` G) |
 | 6 | Abrir duas vezes não cria duas instâncias; "Abrir com o Windows" liga e desliga | só a API de autostart | `contract/85-settings-system`, `manual` D–E | ⚠️ manual |
-| 7 | Critérios do MVP (player, stream, perfis) | API e tela | todo o contrato e o e2e | ✅ (os erros abertos são do contrato v2, não do MVP: BUG-014 K91, BUG-015, BUG-016) |
+| 7 | Critérios do MVP (player, stream, perfis) | API e tela | todo o contrato e o e2e | ✅ |
 
-Bugs v2 abertos: BUG-012 (item 1), BUG-013 (bandeja, baixa), BUG-014 (K91), BUG-015 (validação), BUG-016 (rota aberta no app novo). Verificados: BUG-010, BUG-011.
+Bugs v2: BUG-010, 011, 012, 014, 015 e 016 corrigidos e verificados. BUG-013 (menu da bandeja) corrigido no código; falta a conferência visual nos passos 18 e 18b do roteiro manual.
+
+Pendente para o Francisco (`manual/instalacao-windows.md`): critério 1 (instalação, SmartScreen, assistente, seletor de pasta nativo), critério 5 no iPhone real pelo Tailscale, critério 6 (instância única, abrir com o Windows) e bandeja (passos 18 e 18b).
 
 ## MVP (histórico)
 

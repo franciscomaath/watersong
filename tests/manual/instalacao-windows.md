@@ -11,7 +11,7 @@ O QA nunca instala nem executa o `.exe`: os testes automáticos cobrem a API e a
 Para cada passo marque ✅ ou ❌. Se der ❌: tire um print (Win+Shift+S), anote a hora e siga em frente.
 
 ## Antes de começar
-- [ ] O Tech Lead gerou o instalador com `scripts\build-installer.ps1` e disse qual arquivo usar (fica em `dist\` do worktree, nome `Watersong-<versão>.exe`). Anote a versão: ______
+- [ ] Instalador: `C:\Users\francisco\Desktop\workspace\watersong\dist\exe\Watersong-2.0.0.exe`, gerado pelo Tech Lead com `scripts\build-installer.ps1` a partir da `main` @ **ac8b491** (ou mais nova, se ele avisar). Use o arquivo só depois que o Tech Lead confirmar que esse build terminou; anote a data/hora e o tamanho do arquivo: ______
 - [ ] **Área Restrita do Windows** (Windows Sandbox) ligada: Iniciar → "Ativar ou desativar recursos do Windows" → marcar **Área Restrita do Windows** → reiniciar. Ela é um Windows limpo e descartável: tudo some ao fechar, sem Java nem Docker.
 - [ ] Uma pasta pequena com músicas para copiar para a Área Restrita (2 ou 3 álbuns bastam). Se preferir não usar músicas reais, peça ao Tech Lead as fixtures do QA (`tests\fixtures\library` e `library-hd`, áudios sintéticos).
 
@@ -45,7 +45,8 @@ Para cada passo marque ✅ ou ❌. Se der ❌: tire um print (Win+Shift+S), anot
 ## D. Bandeja e instância única
 17. [ ] Depois de fechar a janela, o ícone do Watersong (gota azul) continua na **bandeja** (perto do relógio; pode estar na setinha ^). A música/serviço não morreu.
 18. [ ] Clicar com o botão direito no ícone. Anote os itens do menu: ______
-    Esperado pelo SPEC: **Abrir**, **Ler biblioteca agora**, **Sincronizar agora** (só na etapa 2, pode estar desativado) e **Sair**.
+    Esperado (SPEC; ac8b491): **Abrir**, **Ler biblioteca agora**, **Sincronizar agora** (cinza, desativado até a etapa 2) e **Sair**.
+18b. [ ] Clicar em **Ler biblioteca agora**: em Configurações → Pastas, a hora da "última leitura" muda (ou aparece o progresso). Sem erro na tela.
 19. [ ] **Abrir** (ou dois cliques no ícone) traz a janela.
 20. [ ] Com a janela aberta, abrir o Watersong **de novo** pelo Menu Iniciar. Esperado: só traz/abre a janela; **não** aparece um segundo ícone na bandeja.
 21. [ ] Gerenciador de Tarefas (Ctrl+Shift+Esc) → aba Processos: só **um** processo Watersong (o Edge da janela conta à parte).
