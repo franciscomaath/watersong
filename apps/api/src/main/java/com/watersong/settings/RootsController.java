@@ -1,6 +1,8 @@
 package com.watersong.settings;
 
+import com.watersong.library.LibraryScanService;
 import com.watersong.library.RootsManager;
+import com.watersong.library.ScanStatusDto;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.net.URI;
@@ -32,8 +34,10 @@ class RootsController {
 
     private final RootsManager roots;
     private final FolderPicker picker;
+    private final LibraryScanService scans;
 
-    RootsController(RootsManager roots, FolderPicker picker) {
+    RootsController(RootsManager roots, FolderPicker picker, LibraryScanService scans) {
+        this.scans = scans;
         this.roots = roots;
         this.picker = picker;
     }
@@ -71,8 +75,8 @@ class RootsController {
 
     @PostMapping("/{id}/scan")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    RootsManager.RootInfo scan(@PathVariable long id) {
+    ScanStatusDto scan(@PathVariable long id) {
         roots.scan(id);
-        return roots.get(id);
+        return scans.status();
     }
 }

@@ -170,7 +170,8 @@ class RootsApiTest extends ApiTest {
         waitScan(id);
         assertThat(tracksOf(id)).isEqualTo(2);
         Files.delete(a);
-        mvc.perform(local(post("/api/settings/roots/" + id + "/scan"))).andExpect(status().isAccepted());
+        mvc.perform(local(post("/api/settings/roots/" + id + "/scan"))).andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.state").exists());
         waitScan(id);
         assertThat(tracksOf(id)).isEqualTo(1);
         removeRoot(id);
@@ -235,7 +236,7 @@ class RootsApiTest extends ApiTest {
         mvc.perform(get("/api/setup/state").header("Host", HOST)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.completed").value(true));
         mvc.perform(post("/api/setup").header("Host", HOST).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"profiles\":[{\"username\":\"novo\",\"password\":\"abcd\"}]}"))
+                        .content("{\"roots\":[{\"path\":\"C:\\\\x\"}],\"profiles\":[{\"username\":\"novo\",\"password\":\"abcdef\"}]}"))
                 .andExpect(status().isConflict());
     }
 }

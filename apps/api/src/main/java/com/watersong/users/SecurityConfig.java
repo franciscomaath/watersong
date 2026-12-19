@@ -42,7 +42,8 @@ class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/logout").permitAll()
                         // primeira execução: ainda não há perfil para entrar; o guarda local (403) já passou
-                        .requestMatchers(HttpMethod.GET, "/api/setup/state").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/setup/state", "/api/auth/profiles").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/select").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/setup").permitAll()
                         .requestMatchers("/api/settings/roots", "/api/settings/roots/**").access((authentication, context) ->
                                 new AuthorizationDecision(!setup.completed() || isLoggedIn(authentication.get())))
