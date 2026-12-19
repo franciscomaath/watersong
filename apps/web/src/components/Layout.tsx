@@ -27,6 +27,16 @@ function ThemeButton({ className = '' }: { className?: string }) {
   )
 }
 
+function SettingsLink() {
+  const { data: me } = useMe()
+  if (!me?.localAccess) return null // acesso de fora: sem Configurações
+  return (
+    <TLink to="/settings" aria-label="Configurações" className="ib">
+      <Icon name="gear" />
+    </TLink>
+  )
+}
+
 function LogoutButton() {
   return (
     <button type="button" aria-label="Sair" className="ib" onClick={() => { stopPlayerForLogout(); void logout() }}>
@@ -94,7 +104,7 @@ export function Layout() {
           </ul>
           <div className="mt-2 flex items-center justify-between border-t border-line pt-2">
             <span className="truncate pl-2 text-sm text-muted">{me?.displayName}</span>
-            <div className="flex"><ThemeButton /><LogoutButton /></div>
+            <div className="flex"><SettingsLink /><ThemeButton /><LogoutButton /></div>
           </div>
         </div>
       </aside>
@@ -107,7 +117,7 @@ export function Layout() {
             <span className="flex items-center gap-2 font-extrabold desk:hidden"><Logo size={26} />Watersong</span>
           )}
           <span className="hidden desk:block" />
-          <div className="flex items-center gap-1 desk:hidden"><ThemeButton /><LogoutButton /></div>
+          <div className="flex items-center gap-1 desk:hidden"><SettingsLink /><ThemeButton /><LogoutButton /></div>
           <TLink to="/library" aria-label="Sua conta" className="hidden h-11 w-11 items-center justify-center rounded-full bg-water font-extrabold text-on-water desk:flex">
             {me?.displayName?.[0]?.toUpperCase() ?? '?'}
           </TLink>

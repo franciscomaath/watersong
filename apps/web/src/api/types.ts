@@ -1,12 +1,14 @@
-// Tipos espelhando exatamente docs/api-contract.md (v1).
+// Tipos espelhando exatamente docs/api-contract.md (v2).
+// IDs do catálogo (faixa, álbum, artista, pasta) são number; usuário, playlist, item, favorito e play são string (UUID).
 
-export type UserDto = { id: number; username: string; displayName: string }
+export type UserDto = { id: string; username: string; displayName: string; localAccess: boolean }
 
 export type ArtistRef = { id: number; name: string }
 export type AlbumRef = { id: number; title: string }
 
 export type TrackDto = {
   id: number
+  trackKey: string
   title: string
   artist: ArtistRef
   album: AlbumRef
@@ -23,6 +25,18 @@ export type TrackDto = {
   streamUrl: string
   favorite: boolean
 }
+
+/** Cópia guardada em favoritos, itens de playlist e plays (mostra o item mesmo sem o arquivo). */
+export type TrackSnapshot = {
+  trackKey: string
+  title: string
+  artistName: string
+  albumTitle: string | null
+  durationMs: number | null
+}
+
+/** Item que referencia uma trackKey: `available: false` e `track: null` = "não está neste aparelho". */
+export type ResolvedTrack = TrackSnapshot & { available: boolean; track: TrackDto | null }
 
 export type AlbumSummaryDto = {
   id: number
@@ -43,10 +57,12 @@ export type ArtistSummaryDto = {
 }
 
 export type PlaylistSummaryDto = {
-  id: number
+  id: string
   name: string
   createdAt: string
+  updatedAt: string
   trackCount: number
+  availableCount: number
   durationMs: number
   coverUrls: string[]
 }
@@ -62,7 +78,7 @@ export type PlayRequest = {
   playedMs: number
 }
 
-export type RecentPlayDto = { playedAt: string; source: PlaySource; track: TrackDto }
+export type RecentPlayDto = ResolvedTrack & { playedAt: string; source: PlaySource }
 
 export type ProblemDetail = {
   type?: string
@@ -80,17 +96,66 @@ export type SearchResultDto = {
   albums: AlbumSummaryDto[]
   tracks: TrackDto[]
 }
-export type FavoriteDto = { addedAt: string; track: TrackDto }
-export type PlaylistDetailDto = PlaylistSummaryDto & {
-  tracks: { position: number; track: TrackDto }[]
-}
+export type FavoriteDto = ResolvedTrack & { id: string; addedAt: string }
+export type PlaylistItemDto = ResolvedTrack & { id: string; position: string }
+export type PlaylistDetailDto = PlaylistSummaryDto & { items: PlaylistItemDto[] }
+
 export type ScanStatusDto = {
   state: 'idle' | 'running' | 'failed'
+  rootId: number | null
   startedAt: string | null
   finishedAt: string | null
   filesSeen: number
   filesProcessed: number
   filesSkipped: number
+  filesRemoved: number
   errors: number
   lastError: string | null
+}
+
+export type RootDto = {
+  id: number
+  path: string
+  label: string
+  enabled: boolean
+  status: 'online' | 'offline'
+  lastScanAt: string | null
+  trackCount: number
+}
+
+export type SystemSettingsDto = {
+  autostart: boolean
+  port: number
+  version: string
+  dataDir: string
+  restartRequired: boolean
+}
+
+export type SetupStateDto = { completed: boolean; hasRoots: boolean; hasProfiles: boolean }
+
+export type SetupRequest = {
+  roots: { path: string; label: string | null }[]
+  profiles: { username: string; displayName: string; password: string }[]
+}
+
+export type SetupResultDto = { user: UserDto; scan: ScanStatusDto }
+
+export type SyncStatusDto = {
+  state: 'disabled' | 'idle' | 'running' | 'offline' | 'error'
+  hubUrl: string | null
+  connected: boolean
+  deviceId: string | null
+  lastSyncAt: string | null
+  pending: number
+  lastError: string | null
+  nextAttemptAt: string | null
+}
+
+export type ProfileDto = { id: string; username: string; displayName: string }
+
+/** Arquivo gerado por scripts/export-mvp.ps1; enviado como veio. */
+export type MvpExport = { format: 'watersong-mvp-export'; version: 1 } & Record<string, unknown>
+export type MvpImportResultDto = {
+  imported: { favorites: number; playlists: number; playlistItems: number; plays: number }
+  skippedUsers: string[]
 }

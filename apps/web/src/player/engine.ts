@@ -1,6 +1,4 @@
-import { ApiError, api } from '../api/client'
-import { meKey } from '../api/queries'
-import { queryClient } from '../api/queryClient'
+import { checkSession } from '../api/queries'
 import { audio } from './audio'
 import { setupMediaSession } from './mediaSession'
 import { beginPlay, finishPlay, finishPlayBeacon, pauseTick, resumeTick } from './plays'
@@ -58,9 +56,7 @@ export function startPlayerEngine() {
   audio.addEventListener('error', () => {
     set({ error: 'Não foi possível carregar o áudio.' })
     // Se foi sessão expirada, o /me devolve 401 e o app vai para o login.
-    api.get('/me').catch((e: unknown) => {
-      if (e instanceof ApiError && e.status === 401) queryClient.setQueryData(meKey, null)
-    })
+    checkSession()
   })
 
   window.addEventListener('pagehide', finishPlayBeacon)

@@ -1,7 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import type { PointerEvent } from 'react'
-import { api } from '../api/client'
-import type { AlbumDetailDto } from '../api/types'
+import { albumQuery } from '../api/queries'
 import { usePlayer } from '../player/store'
 import type { AlbumSummaryDto, ArtistSummaryDto, PlaylistSummaryDto } from '../api/types'
 import { Cover } from './Cover'
@@ -18,7 +17,7 @@ export function AlbumCard({ album }: { album: AlbumSummaryDto }) {
   const qc = useQueryClient()
   const playQueue = usePlayer((st) => st.playQueue)
   const onPlay = () =>
-    void qc.fetchQuery({ queryKey: ['album', album.id], queryFn: () => api.get<AlbumDetailDto>(`/albums/${album.id}`) }).then((a) => playQueue(a.tracks, 0, 'album'))
+    void qc.fetchQuery(albumQuery(album.id)).then((a) => playQueue(a.tracks, 0, 'album'))
   return (
     <div className="card rise" onPointerMove={spot}>
       <TLink to={`/album/${album.id}`} className="block min-w-0">
@@ -64,7 +63,7 @@ export function PlaylistCard({ playlist }: { playlist: PlaylistSummaryDto }) {
       <TLink to={`/playlist/${playlist.id}`} className="block min-w-0">
         <PlaylistMosaic urls={playlist.coverUrls} className="cd-cv w-full rounded-lg" />
         <span className="mt-2 block truncate font-bold">{playlist.name}</span>
-        <span className="block truncate text-sm text-muted">{playlist.trackCount} faixas</span>
+        <span className="block truncate text-sm text-muted">{playlist.trackCount} faixas{playlist.availableCount < playlist.trackCount ? ` (${playlist.availableCount} neste aparelho)` : ''}</span>
       </TLink>
     </div>
   )

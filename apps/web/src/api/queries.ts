@@ -1,9 +1,21 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { api, ApiError } from './client'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { create } from 'zustand'
+import { ApiError } from './client'
 import { queryClient } from './queryClient'
-import type { Page, RecentPlayDto, ScanStatusDto, TrackDto, UserDto } from './types'
+import { dataSource } from './source'
+import type {
+  MvpExport,
+  PlayRequest,
+  SetupRequest,
+  SetupStateDto,
+  TrackDto,
+} from './types'
+
+// Toda a leitura/escrita passa por `dataSource` (interface DataSource); aqui só entra o TanStack Query.
 
 export const meKey = ['me'] as const
+export const setupKey = ['setup', 'state'] as const
 
 /** `null` = sem sessão (401). */
 export function useMe() {
@@ -13,7 +25,7 @@ export function useMe() {
     retry: false,
     queryFn: async () => {
       try {
-        return await api.get<UserDto>('/me')
+        return await dataSource.me()
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) return null
         throw e
@@ -24,8 +36,49 @@ export function useMe() {
 
 export function useLogin() {
   return useMutation({
-    mutationFn: (body: { username: string; password: string }) =>
-      api.post<UserDto>('/auth/login', body),
+    mutationFn: (body: { username: string; password: string }) => dataSource.login(body),
+    onSuccess: (user) => {
+      queryClient.setQueryData(meKey, user)
+    },
+  })
+}
+
+/** Resultado de GET /api/setup/state: `remote` = 403 (acesso de fora, sem Configurações). */
+export type SetupInfo = { remote: true } | { remote: false; state: SetupStateDto }
+
+export function useSetupState() {
+  return useQuery({
+    queryKey: setupKey,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: async (): Promise<SetupInfo> => {
+      try {
+        return { remote: false, state: await dataSource.setupState() }
+      } catch (e) {
+        if (e instanceof ApiError) {
+          if (e.status === 403) return { remote: true }
+          // API sem rota de setup (ex.: versão antiga): segue para o login.
+          return { remote: false, state: { completed: true, hasRoots: true, hasProfiles: true } }
+        }
+        throw e
+      }
+    },
+  })
+}
+
+/** Perfis do seletor (só local). Falha = cai no formulário de senha. */
+export function useProfiles(enabled: boolean) {
+  return useQuery({
+    queryKey: ['auth', 'profiles'],
+    enabled,
+    retry: false,
+    queryFn: () => dataSource.profiles(),
+  })
+}
+
+export function useSelectProfile() {
+  return useMutation({
+    mutationFn: (userId: string) => dataSource.selectProfile(userId),
     onSuccess: (user) => {
       queryClient.setQueryData(meKey, user)
     },
@@ -34,7 +87,7 @@ export function useLogin() {
 
 export async function logout() {
   try {
-    await api.post<void>('/auth/logout')
+    await dataSource.logout()
   } finally {
     clearSession()
   }
@@ -42,7 +95,7 @@ export async function logout() {
 
 /** Esquece tudo do usuário atual e volta para o login. */
 export function clearSession() {
-  queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' })
+  queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' && q.queryKey[0] !== 'setup' })
   queryClient.setQueryData(meKey, null)
 }
 
@@ -51,30 +104,24 @@ export const recentPlaysKey = ['plays', 'recent'] as const
 export function useRecentPlays(limit = 20) {
   return useQuery({
     queryKey: [...recentPlaysKey, limit],
-    queryFn: () => api.get<RecentPlayDto[]>(`/plays/recent?limit=${limit}`),
+    queryFn: () => dataSource.recentPlays(limit),
   })
 }
 
-export function useTracks(sort: 'title' | 'artist' | 'recent' = 'title', size = 50) {
-  return useQuery({
-    queryKey: ['tracks', sort, size],
-    queryFn: () => api.get<Page<TrackDto>>(`/tracks?page=0&size=${size}&sort=${sort}`),
-  })
+export function recordPlay(body: PlayRequest) {
+  return dataSource.recordPlay(body).then(() => queryClient.invalidateQueries({ queryKey: recentPlaysKey }))
 }
 
-import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
-import { create } from 'zustand'
-import type {
-  AlbumDetailDto,
-  AlbumSummaryDto,
-  ArtistDetailDto,
-  ArtistSummaryDto,
-  FavoriteDto,
-  PlaylistDetailDto,
-  PlaylistSummaryDto,
-  SearchResultDto,
-} from './types'
+export function recordPlayOnUnload(body: PlayRequest) {
+  dataSource.recordPlayOnUnload(body)
+}
+
+/** Confere a sessão (usado quando o áudio falha): 401 manda para o login. */
+export function checkSession() {
+  dataSource.me().catch((e: unknown) => {
+    if (e instanceof ApiError && e.status === 401) queryClient.setQueryData(meKey, null)
+  })
+}
 
 export function useDebounced<T>(value: T, ms = 250): T {
   const [v, setV] = useState(value)
@@ -90,85 +137,84 @@ export function useSearch(q: string) {
   return useQuery({
     queryKey: ['search', term],
     enabled: term.length > 0,
-    queryFn: () => api.get<SearchResultDto>(`/search?q=${encodeURIComponent(term)}&limit=10`),
+    queryFn: () => dataSource.search(term, 10),
   })
 }
 
 export function useAlbums(sort: 'title' | 'year' | 'recent' = 'title', size = 50) {
-  return useQuery({
-    queryKey: ['albums', sort, size],
-    queryFn: () => api.get<Page<AlbumSummaryDto>>(`/albums?page=0&size=${size}&sort=${sort}`),
-  })
+  return useQuery({ queryKey: ['albums', sort, size], queryFn: () => dataSource.albums(sort, size) })
+}
+export function albumQuery(id: number) {
+  return { queryKey: ['album', id], queryFn: () => dataSource.album(id) }
 }
 export function useAlbum(id: number) {
-  return useQuery({ queryKey: ['album', id], enabled: Number.isFinite(id), queryFn: () => api.get<AlbumDetailDto>(`/albums/${id}`) })
+  return useQuery({ ...albumQuery(id), enabled: Number.isFinite(id) })
 }
 export function useArtists() {
-  return useQuery({
-    queryKey: ['artists'],
-    queryFn: () => api.get<Page<ArtistSummaryDto>>('/artists?page=0&size=200'),
-  })
+  return useQuery({ queryKey: ['artists'], queryFn: () => dataSource.artists() })
 }
 export function useArtist(id: number) {
-  return useQuery({ queryKey: ['artist', id], enabled: Number.isFinite(id), queryFn: () => api.get<ArtistDetailDto>(`/artists/${id}`) })
+  return useQuery({ queryKey: ['artist', id], enabled: Number.isFinite(id), queryFn: () => dataSource.artist(id) })
 }
 export function useFavorites() {
-  return useQuery({ queryKey: ['favorites'], queryFn: () => api.get<FavoriteDto[]>('/favorites') })
+  return useQuery({ queryKey: ['favorites'], queryFn: () => dataSource.favorites() })
 }
 export function usePlaylists() {
-  return useQuery({ queryKey: ['playlists'], queryFn: () => api.get<PlaylistSummaryDto[]>('/playlists') })
+  return useQuery({ queryKey: ['playlists'], queryFn: () => dataSource.playlists() })
 }
-export function usePlaylist(id: number) {
-  return useQuery({ queryKey: ['playlist', id], enabled: Number.isFinite(id), queryFn: () => api.get<PlaylistDetailDto>(`/playlists/${id}`) })
+export function usePlaylist(id: string) {
+  return useQuery({ queryKey: ['playlist', id], enabled: id.length > 0, queryFn: () => dataSource.playlist(id) })
 }
 
-/** Favoritos otimistas: o coração muda na hora, em qualquer tela. */
-export const useFavOverride = create<{ map: Record<number, boolean> }>(() => ({ map: {} }))
-export function isFavorite(map: Record<number, boolean>, t: TrackDto) {
-  return map[t.id] ?? t.favorite
+/** Favoritos otimistas por trackKey: o coração muda na hora, em qualquer tela. */
+export const useFavOverride = create<{ map: Record<string, boolean> }>(() => ({ map: {} }))
+export function isFavorite(map: Record<string, boolean>, t: Pick<TrackDto, 'trackKey' | 'favorite'>) {
+  return map[t.trackKey] ?? t.favorite
 }
 
 export function useToggleFavorite() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ track, favorite }: { track: TrackDto; favorite: boolean }) =>
-      favorite ? api.put<void>(`/favorites/${track.id}`) : api.delete<void>(`/favorites/${track.id}`),
-    onMutate: ({ track, favorite }) =>
-      useFavOverride.setState((s) => ({ map: { ...s.map, [track.id]: favorite } })),
-    onError: (_e, { track, favorite }) =>
-      useFavOverride.setState((s) => ({ map: { ...s.map, [track.id]: !favorite } })),
+    mutationFn: ({ trackKey, favorite }: { trackKey: string; favorite: boolean }) =>
+      favorite ? dataSource.addFavorite(trackKey) : dataSource.removeFavorite(trackKey),
+    onMutate: ({ trackKey, favorite }) =>
+      useFavOverride.setState((s) => ({ map: { ...s.map, [trackKey]: favorite } })),
+    onError: (_e, { trackKey, favorite }) =>
+      useFavOverride.setState((s) => ({ map: { ...s.map, [trackKey]: !favorite } })),
     onSettled: () => qc.invalidateQueries({ queryKey: ['favorites'] }),
   })
 }
 
 export function usePlaylistActions() {
   const qc = useQueryClient()
-  const refresh = (id?: number) => {
+  const refresh = (id?: string) => {
     void qc.invalidateQueries({ queryKey: ['playlists'] })
     if (id !== undefined) void qc.invalidateQueries({ queryKey: ['playlist', id] })
   }
   return {
     create: useMutation({
-      mutationFn: (name: string) => api.post<PlaylistSummaryDto>('/playlists', { name }),
+      mutationFn: (name: string) => dataSource.createPlaylist(name),
       onSuccess: () => refresh(),
     }),
     rename: useMutation({
-      mutationFn: ({ id, name }: { id: number; name: string }) =>
-        api.patch<PlaylistSummaryDto>(`/playlists/${id}`, { name }),
+      mutationFn: ({ id, name }: { id: string; name: string }) => dataSource.renamePlaylist(id, name),
       onSuccess: (_d, v) => refresh(v.id),
     }),
     remove: useMutation({
-      mutationFn: (id: number) => api.delete<void>(`/playlists/${id}`),
+      mutationFn: (id: string) => dataSource.deletePlaylist(id),
       onSuccess: () => refresh(),
     }),
     addTracks: useMutation({
-      mutationFn: ({ id, trackIds }: { id: number; trackIds: number[] }) =>
-        api.post<PlaylistDetailDto>(`/playlists/${id}/tracks`, { trackIds }),
+      mutationFn: ({ id, trackIds }: { id: string; trackIds: number[] }) => dataSource.addPlaylistTracks(id, trackIds),
       onSuccess: (_d, v) => refresh(v.id),
     }),
-    removeTrack: useMutation({
-      mutationFn: ({ id, position }: { id: number; position: number }) =>
-        api.delete<void>(`/playlists/${id}/tracks/${position}`),
+    moveItem: useMutation({
+      mutationFn: ({ id, itemId, afterItemId, beforeItemId }: { id: string; itemId: string; afterItemId: string | null; beforeItemId: string | null }) =>
+        dataSource.movePlaylistItem(id, itemId, { afterItemId, beforeItemId }),
+      onSuccess: (_d, v) => refresh(v.id),
+    }),
+    removeItem: useMutation({
+      mutationFn: ({ id, itemId }: { id: string; itemId: string }) => dataSource.removePlaylistItem(id, itemId),
       onSuccess: (_d, v) => refresh(v.id),
     }),
   }
@@ -178,7 +224,7 @@ export function usePlaylistActions() {
 export function useScanStatus() {
   return useQuery({
     queryKey: ['scan'],
-    queryFn: () => api.get<ScanStatusDto>('/library/scan/status'),
+    queryFn: () => dataSource.scanStatus(),
     staleTime: 0,
     refetchInterval: (q) => (q.state.data?.state === 'running' ? 1500 : false),
   })
@@ -186,14 +232,80 @@ export function useScanStatus() {
 
 export function useStartScan() {
   return useMutation({
-    mutationFn: () => api.post<ScanStatusDto>('/library/scan'),
+    mutationFn: () => dataSource.startScan(),
     onSuccess: (st) => queryClient.setQueryData(['scan'], st),
   })
 }
 
-/** Catálogo: tudo que o scan pode mudar. */
+/** Catálogo: tudo que o scan ou a mudança de pastas pode alterar. */
 export function invalidateCatalog() {
-  for (const k of ['albums', 'album', 'artists', 'artist', 'search', 'tracks', 'recent']) {
+  for (const k of ['albums', 'album', 'artists', 'artist', 'search', 'tracks', 'recent', 'plays', 'favorites', 'playlists', 'playlist', 'roots']) {
     void queryClient.invalidateQueries({ queryKey: [k] })
   }
+}
+
+// ---- Configurações (só locais) ----
+
+export const rootsKey = ['roots'] as const
+
+export function useRoots() {
+  return useQuery({ queryKey: rootsKey, queryFn: () => dataSource.roots() })
+}
+
+export function usePickFolder() {
+  return useMutation({ mutationFn: () => dataSource.pickFolder() })
+}
+
+export function useRootActions() {
+  const qc = useQueryClient()
+  const after = () => {
+    void qc.invalidateQueries({ queryKey: rootsKey })
+    invalidateCatalog()
+  }
+  return {
+    add: useMutation({
+      mutationFn: (body: { path: string; label?: string | null }) => dataSource.addRoot(body),
+      onSuccess: () => {
+        after()
+        void qc.invalidateQueries({ queryKey: ['scan'] })
+      },
+    }),
+    remove: useMutation({ mutationFn: (id: number) => dataSource.removeRoot(id), onSuccess: after }),
+    scan: useMutation({
+      mutationFn: (id: number) => dataSource.scanRoot(id),
+      onSuccess: (st) => queryClient.setQueryData(['scan'], st),
+    }),
+  }
+}
+
+export function useSystemSettings() {
+  return useQuery({ queryKey: ['settings', 'system'], queryFn: () => dataSource.system() })
+}
+
+export function useUpdateSystem() {
+  return useMutation({
+    mutationFn: (body: { autostart?: boolean; port?: number }) => dataSource.updateSystem(body),
+    onSuccess: (data) => queryClient.setQueryData(['settings', 'system'], data),
+  })
+}
+
+export function useImportMvp() {
+  return useMutation({
+    mutationFn: (data: MvpExport) => dataSource.importMvp(data),
+    onSuccess: () => invalidateCatalog(),
+  })
+}
+
+export function useSyncStatus() {
+  return useQuery({ queryKey: ['sync', 'status'], queryFn: () => dataSource.syncStatus(), retry: false })
+}
+
+export function useCompleteSetup() {
+  return useMutation({
+    mutationFn: (body: SetupRequest) => dataSource.completeSetup(body),
+    onSuccess: (res) => {
+      queryClient.setQueryData(meKey, res.user)
+      queryClient.setQueryData(['scan'], res.scan)
+    },
+  })
 }
