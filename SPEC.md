@@ -135,7 +135,7 @@ Favoritos, playlists e plays passam a referenciar `track_key`, não o id local d
   - atualizar `docs/api-contract.md` (novos endpoints, rotas só locais, `track_key` nas respostas de favoritos, playlists e plays);
   - aplicar o novo `CLAUDE.md` e configurar os caches dentro do workspace.
 - [ ] 2. **Back:** SQLite + Flyway (novo baseline para SQLite com todas as tabelas acima, FTS5 e colunas de sync), Spring Session JDBC no SQLite e `WATERSONG_DATA_DIR`. Remover a dependência de Postgres do app.
-- [ ] 3. **Back:** `track_key` (normalização + testes de tabela) e favoritos/playlists/plays por chave.
+- [ ] 3. **Back:** `track_key` (normalização + testes de tabela) e favoritos/playlists/plays por chave; seletor de perfil local (`/api/auth/profiles`, `/api/auth/select`) e importação dos dados do MVP (`POST /api/settings/import/mvp`).
 - [ ] 4. **Back:** `library_roots`
   - scanner de várias pastas;
   - status offline;
@@ -149,7 +149,8 @@ Favoritos, playlists e plays passam a referenciar `track_key`, não o id local d
   - **assistente de primeira execução**;
   - estado "não está neste aparelho";
   - ocultar configurações locais quando o acesso é remoto;
-  - refatorar o acesso a dados para uma interface **`DataSource`** (implementação HTTP hoje; a local entra na etapa 3).
+  - refatorar o acesso a dados para uma interface **`DataSource`** (implementação HTTP hoje; a local entra na etapa 3);
+  - seletor de perfil ("Quem está ouvindo?") no acesso local e botão "Importar dados do MVP" nas Configurações.
 - [ ] 8. **Back + Tech Lead:** empacotamento
   - jpackage (instalação por usuário);
   - bandeja;
@@ -205,8 +206,11 @@ Favoritos, playlists e plays passam a referenciar `track_key`, não o id local d
 - **Primeira tarefa da etapa:** testar o **áudio em segundo plano** com plugin nativo (notificação de mídia + tela de bloqueio). Se falhar, rever a abordagem antes de seguir.
 - Sync em Kotlin no **WorkManager** (rede conectada; periódico ≥ 15 min, mais uma execução após cada mudança), lendo o mesmo arquivo SQLite.
 
+## Decisões tomadas (Francisco, 2026-12-16)
+- **WiX:** cópia portátil do WiX 3.14 em `workspace\.tools\wix314` (o jpackage do JDK 21 exige o WiX 3). Entra no `PATH` só durante o `scripts\build-installer.ps1`.
+- **Domínio do hub:** subdomínio gratuito do **DuckDNS** (HTTPS pelo Caddy).
+- **Login no próprio PC:** **seletor de perfil sem senha** em acesso local (`/api/auth/profiles`, `/api/auth/select`, só locais). A senha continua valendo no acesso remoto (Tailscale).
+- **Dados do MVP:** **importar** favoritos, playlists e plays, uma vez. O Francisco roda `scripts\export-mvp.ps1` (gera um JSON a partir do Postgres do MVP) e importa em Configurações (`POST /api/settings/import/mvp`).
+
 ## Dúvidas em aberto
-- **Domínio do hub:** subdomínio gratuito (ex.: DuckDNS) ou domínio próprio? O HTTPS público depende disso.
-- **Login no próprio PC:** manter senha ou usar seletor de perfil sem senha em `localhost` (senha só no acesso remoto)?
-- **Dados do MVP:** importar favoritos, playlists e plays do Postgres atual para o SQLite (script único) ou começar do zero?
 - **Regra de "pulou":** continua aberta para a recomendação.
