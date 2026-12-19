@@ -23,6 +23,20 @@ class UserRepository {
                 .optional();
     }
 
+    java.util.List<AuthenticatedUser> list() {
+        return jdbc.sql("SELECT id, username, display_name, password_hash FROM users ORDER BY id")
+                .query((rs, n) -> new AuthenticatedUser(rs.getString("id"), rs.getString("username"),
+                        rs.getString("display_name"), null))
+                .list();
+    }
+
+    Optional<AuthenticatedUser> findById(String id) {
+        return jdbc.sql("SELECT id, username, display_name FROM users WHERE id = :id").param("id", id)
+                .query((rs, n) -> new AuthenticatedUser(rs.getString("id"), rs.getString("username"),
+                        rs.getString("display_name"), null))
+                .optional();
+    }
+
     long count() {
         return jdbc.sql("SELECT count(*) FROM users").query(Long.class).single();
     }

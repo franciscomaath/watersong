@@ -14,14 +14,15 @@ class LocalOnlyPathTest {
                 "/API/Settings/roots", "/api//settings/roots", "/api/./settings/roots",
                 "/api/x/" + DOTS + "/settings/roots", "/api/settings;jsessionid=1/roots", "/api/%73ettings/roots",
                 "/api/%2573ettings/roots", "/api/settings/roots/", "/api\\settings\\roots", "/api/settings%2Froots",
-                "/api/%2e%2e/api/setup"}) {
+                "/api/%2e%2e/api/setup", "/api/auth/profiles", "/api/auth/select", "/API/Auth/Profiles",
+                "/api/auth/%73elect", "/api/auth/./profiles", "/api/auth/profiles/"}) {
             assertThat(LocalOnlyFilter.isLocalOnlyPath(uri)).as(uri).isTrue();
         }
     }
 
     @Test
     void leavesOtherRoutesAlone() {
-        for (String uri : new String[] {"/api/me", "/api/tracks", "/api/auth/login", "/api/sync/status", "/", "/index.html",
+        for (String uri : new String[] {"/api/me", "/api/tracks", "/api/auth/login", "/api/auth/logout", "/api/sync/status", "/", "/index.html",
                 "/assets/settings.js", "/api/library/scan"}) {
             assertThat(LocalOnlyFilter.isLocalOnlyPath(uri)).as(uri).isFalse();
         }
