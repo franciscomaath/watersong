@@ -107,6 +107,9 @@ class RootsApiTest extends ApiTest {
         long id = addRoot(dir);
         waitScan(id);
         assertThat(tracksOf(id)).isEqualTo(1);
+        // lastScanAt sai em ISO-8601 UTC (BUG-012)
+        mvc.perform(local(get("/api/settings/roots"))).andExpect(jsonPath("$[?(@.id==" + id + ")].lastScanAt").value(
+                org.hamcrest.Matchers.contains(org.hamcrest.Matchers.matchesPattern("\\d{4}-\\d{2}-\\d{2}T.*Z"))));
         removeRoot(id);
         assertThat(tracksOf(id)).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM library_roots WHERE id = ?", Integer.class, id)).isZero();
