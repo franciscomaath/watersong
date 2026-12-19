@@ -1,5 +1,26 @@
 # Plano de testes do Watersong (QA)
 
+## v2, etapa 1: critérios de pronto
+
+Última rodada: **19/12/2026**, `main @ fc9fee6` mesclada em `test/qa`, API v2 (SQLite) 8081 + Vite 5174, dados novos (`qa-env up --ref main`).
+- Contrato: 426 testes, **359 passaram, 6 falharam, 61 não rodaram** (suítes em série param no 1º erro) → `tests/.work/v2-fc9-contract.txt`. Rodando de novo só as suítes em série sem os 3 erros que as travam: 40 passaram, 1 falhou (K91), 3 não rodaram → `v2-fc9-rest.txt`.
+- e2e (Chromium do cache do workspace, 1366px e 390px): **32 passaram, 0 falharam** → `v2-fc9-e2e.txt`.
+- Tabela da track_key: `node scripts/track-key-crosscheck.mjs main` → 75 casos, 74 iguais, só K91 diverge (BUG-014).
+
+| # | Critério (SPEC etapa 1) | Automático | Teste | Status |
+|---|---|---|---|---|
+| 1 | Instala pelo .exe num Windows limpo sem Docker/Java, janela própria, assistente | não (o QA não executa o .exe) | `manual/instalacao-windows.md` A–C | ⚠️ manual |
+| 2 | Duas pastas lidas; desconectar uma esconde as faixas; reconectar sem reler tudo | API e tela | `contract/15-roots-offline`, `e2e/07-offline` | ✅ (BUG-012: `lastScanAt` em epoch) |
+| 3 | Busca `joao` → João, `coreteza` → Correnteza | API e tela | `contract/30-search`, `e2e/02-fluxo`, `e2e/05-busca-artista` | ✅ |
+| 4 | Favorito de faixa removida fica como "não está neste aparelho" | API e tela | `contract/15-roots-offline`, `e2e/07-offline` | ✅ |
+| 5 | Pelo Tailscale (iPhone), sem Configurações e `/api/settings/**` → 403 | API (cabeçalhos de proxy e Tailscale) e tela com `Tailscale-User-Login` | `contract/01-local-only`, `e2e/01-shell` | ✅ automático · ⚠️ iPhone real (`manual` G) |
+| 6 | Abrir duas vezes não cria duas instâncias; "Abrir com o Windows" liga e desliga | só a API de autostart | `contract/85-settings-system`, `manual` D–E | ⚠️ manual |
+| 7 | Critérios do MVP (player, stream, perfis) | API e tela | todo o contrato e o e2e | ✅ (os erros abertos são do contrato v2, não do MVP: BUG-014 K91, BUG-015, BUG-016) |
+
+Bugs v2 abertos: BUG-012 (item 1), BUG-013 (bandeja, baixa), BUG-014 (K91), BUG-015 (validação), BUG-016 (rota aberta no app novo). Verificados: BUG-010, BUG-011.
+
+## MVP (histórico)
+
 Referência: **Critérios de pronto** do `SPEC.md`, contrato `docs/api-contract.md` e o visual de `docs/prototipo.html`
 (o protótipo chegou; a comparação visual entra depois do passe visual do Dev Front. Fora do MVP: cores da capa no fundo, visualizador, letras. Hoje os testes usam as regras do SPEC: sem rolagem lateral, alvos ≥ 44px, tema claro/escuro).
 
@@ -32,7 +53,7 @@ Senhas de teste: geradas em `tests/.env.qa` (fora do git). Backend: `cd apps/api
 | C1b | 2º scan sem mudanças não reprocessa nada | 2º scan: `filesProcessed 0`, `filesSkipped 12`; mudar o `mtime` de 1 arquivo reprocessa só ele, sem duplicar | `contract/10-scan` | ✅ |
 | C2 | Busca: `joao` → João, `Coreteza` → Correnteza | API: artista "João Teste"; Correnteza em 1º; nome do artista traz as faixas e os álbuns dele. Navegador: `coreteza`, `joao` e `joao teste` (filtros Músicas e Álbuns) na tela Buscar | `contract/30-search`, `e2e/02-fluxo` (passo busca), `e2e/05-busca-artista` | ✅ |
 | C3 | Arrastar a barra de progresso funciona (206 + Content-Range) | API: Range no meio → 206, bytes exatos, `Content-Range`; aberto e sufixo; 416 fora do arquivo. Navegador: clicar a 75% da barra → `currentTime` ~6 s e respostas 206 do `/api/stream` | `contract/40-stream`, `e2e/02-fluxo` (passo seek) | ✅ (também via nginx) |
-| C4 | iPhone (PWA): toca com tela bloqueada e controles da tela de bloqueio | Roteiro manual com o Francisco | `manual/iphone.md` | ⚠️ manual pendente (PWA servido certo; falta o iPhone) |
+| C4 | iPhone (PWA): toca com tela bloqueada e controles da tela de bloqueio | Roteiro manual com o Francisco | `manual/iphone.md` | ✅ aprovado pelo Francisco no iPhone (16/12/2026, relatado pelo Tech Lead; zoom ao tocar removido em bebec6a) |
 | C5 | Dois usuários: favoritos, playlists e histórico separados | Usuário 0 e 1 pela API: favoritos, `TrackDto.favorite`, playlist da outra → 404 em todas as rotas, `recent` separado. Navegador: desktop usa a Ana, celular a Bia | `contract/80-isolation`, `e2e/02-fluxo` | ✅ |
 | C5b | Cada reprodução gera registro em `plays` com `played_ms` | API: `POST /plays` 201; navegador: trocar de faixa envia o play da anterior com `playedMs > 0` e < duração (seek não conta); conferido na tabela `plays` | `contract/60-plays`, `e2e/02-fluxo` (passo próxima faixa) | ✅ |
 | C6 | Sem login, `/api/stream/*` → 401 | 15+ rotas protegidas sem cookie, com Range, cookie falso, cookie depois do logout | `contract/00-auth` | ✅ |
@@ -80,7 +101,7 @@ Senhas de teste: geradas em `tests/.env.qa` (fora do git). Backend: `cd apps/api
 
 | Caso | Onde | Status |
 |---|---|---|
-| iPhone PWA: instalar, tocar com tela bloqueada, controles da tela de bloqueio, Media Session | `manual/iphone.md` | ⚠️ aguardando o Francisco (roteiro com o Tech Lead) |
+| iPhone PWA: instalar, tocar com tela bloqueada, controles da tela de bloqueio, Media Session | `manual/iphone.md` | ✅ aprovado pelo Francisco (relatado pelo Tech Lead) |
 | `docker compose up` do zero | este plano, C7b | ✅ |
 
 ## 5. Bugs

@@ -1,31 +1,51 @@
+import { renameSync, existsSync } from 'node:fs';
+import http from 'node:http';
 import { expect, request, type APIRequestContext, type APIResponse } from '@playwright/test';
-import { env, manifest } from './env';
+import { env, manifest, type ManifestTrack, type RootKey } from './env';
 
 export type Track = {
-  id: number; title: string; artist: { id: number; name: string }; album: { id: number; title: string };
+  id: number; trackKey: string; title: string; artist: { id: number; name: string }; album: { id: number; title: string };
   trackNo: number | null; discNo: number | null; durationMs: number; genre: string | null; year: number | null;
   format: string; bitrate: number | null; sampleRate: number | null; bitDepth: number | null;
   coverUrl: string | null; streamUrl: string; favorite: boolean;
 };
 export type Page<T> = { items: T[]; page: number; size: number; total: number };
 export type ScanStatus = {
-  state: 'idle' | 'running' | 'failed'; startedAt: string | null; finishedAt: string | null;
-  filesSeen: number; filesProcessed: number; filesSkipped: number; errors: number; lastError: string | null;
+  state: 'idle' | 'running' | 'failed'; rootId: number | null; startedAt: string | null; finishedAt: string | null;
+  filesSeen: number; filesProcessed: number; filesSkipped: number; filesRemoved: number; errors: number; lastError: string | null;
+};
+export type Root = { id: number; path: string; label: string; enabled: boolean; status: 'online' | 'offline'; lastScanAt: string | null; trackCount: number };
+export type Snapshot = { trackKey: string; title: string; artistName: string; albumTitle: string | null; durationMs: number | null };
+export type Resolved = Snapshot & { available: boolean; track: Track | null };
+export type Favorite = Resolved & { id: string; addedAt: string };
+export type PlaylistItem = Resolved & { id: string; position: string };
+export type Playlist = {
+  id: string; name: string; createdAt: string; updatedAt: string; trackCount: number; availableCount: number;
+  durationMs: number; coverUrls: string[]; items?: PlaylistItem[];
 };
 
-/** Contexto HTTP sem sessão. */
-export async function anon(): Promise<APIRequestContext> {
-  return request.newContext({ baseURL: env.apiUrl });
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+export const HEX40 = /^[0-9a-f]{40}$/;
+
+/** Cabeçalhos que o tailscale serve / um proxy colocam (contrato §1.1). */
+export const REMOTE = { 'Tailscale-User-Login': 'francisco@example.com' } as const;
+
+/** Contexto HTTP sem sessão. `headers` vão em todas as requisições (ex.: REMOTE). */
+export async function anon(headers?: Record<string, string>): Promise<APIRequestContext> {
+  return request.newContext({ baseURL: env.apiUrl, extraHTTPHeaders: headers });
 }
 
-/** Contexto HTTP logado como o usuário 0 ou 1 (o cookie fica no contexto). */
-export async function loginAs(index: 0 | 1): Promise<APIRequestContext> {
-  const ctx = await anon();
+/** Contexto HTTP logado por senha como o usuário 0 ou 1 (o cookie fica no contexto). */
+export async function loginAs(index: 0 | 1, headers?: Record<string, string>): Promise<APIRequestContext> {
+  const ctx = await anon(headers);
   const u = env.users[index];
   const res = await ctx.post('/api/auth/login', { data: { username: u.username, password: u.password } });
   expect(res.status(), `login de ${u.username}: ${await res.text()}`).toBe(200);
   return ctx;
 }
+
+/** Igual a loginAs, mas simulando o celular pelo Tailscale (todas as requisições levam REMOTE). */
+export const loginRemote = (index: 0 | 1) => loginAs(index, REMOTE);
 
 /** Confere o formato ProblemDetail (RFC 9457) do contrato. */
 export async function expectProblem(res: APIResponse, status: number) {
@@ -33,10 +53,46 @@ export async function expectProblem(res: APIResponse, status: number) {
   expect(res.headers()['content-type'] ?? '', 'Content-Type do erro').toMatch(/application\/(problem\+)?json/);
   const body = await res.json();
   expect(body).toMatchObject({ status, title: expect.any(String) });
-  // soft: a falta de type/instance é registrada sem esconder as outras verificações do teste.
   expect.soft(body, 'ProblemDetail sem "type" (contrato §1)').toHaveProperty('type');
   expect.soft(body, 'ProblemDetail sem "instance" (contrato §1)').toHaveProperty('instance');
   return body;
+}
+
+/**
+ * Requisição HTTP crua (node:http), para controlar o cabeçalho Host, que o APIRequestContext não deixa trocar.
+ */
+export function raw(method: string, path: string, headers: Record<string, string> = {}, body?: unknown, cookie?: string)
+  : Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string; json: () => any }> {
+  const url = new URL(env.apiUrl);
+  const data = body === undefined ? undefined : Buffer.from(JSON.stringify(body));
+  return new Promise((resolve, reject) => {
+    const req = http.request({
+      host: url.hostname, port: url.port, method, path,
+      headers: {
+        Host: `localhost:${url.port}`, Accept: 'application/json',
+        ...(data ? { 'Content-Type': 'application/json', 'Content-Length': String(data.length) } : {}),
+        ...(cookie ? { Cookie: cookie } : {}),
+        ...headers,
+      },
+    }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        resolve({ status: res.statusCode ?? 0, headers: res.headers, body: text, json: () => JSON.parse(text) });
+      });
+    });
+    req.on('error', reject);
+    if (data) req.write(data);
+    req.end();
+  });
+}
+
+/** Cookie de sessão "SESSION=..." de um contexto logado, para usar em raw(). */
+export async function cookieOf(ctx: APIRequestContext): Promise<string> {
+  const c = (await ctx.storageState()).cookies.find((x) => x.name === 'SESSION');
+  if (!c) throw new Error('contexto sem cookie SESSION');
+  return `SESSION=${c.value}`;
 }
 
 export async function scanStatus(ctx: APIRequestContext): Promise<ScanStatus> {
@@ -45,12 +101,9 @@ export async function scanStatus(ctx: APIRequestContext): Promise<ScanStatus> {
   return res.json();
 }
 
-/** Dispara o scan e espera terminar (state != running). */
-export async function scanAndWait(ctx: APIRequestContext, timeoutMs = 60_000): Promise<ScanStatus> {
-  const res = await ctx.post('/api/library/scan');
-  expect(res.status(), await res.text()).toBe(202);
+export async function waitIdle(ctx: APIRequestContext, timeoutMs = 60_000): Promise<ScanStatus> {
   const end = Date.now() + timeoutMs;
-  let s: ScanStatus = await res.json();
+  let s = await scanStatus(ctx);
   while (s.state === 'running') {
     if (Date.now() > end) throw new Error(`scan não terminou em ${timeoutMs} ms: ${JSON.stringify(s)}`);
     await new Promise((r) => setTimeout(r, 300));
@@ -59,11 +112,18 @@ export async function scanAndWait(ctx: APIRequestContext, timeoutMs = 60_000): P
   return s;
 }
 
-/** Garante a biblioteca carregada (scan só se ainda não há faixas). */
-export async function ensureScanned(ctx: APIRequestContext) {
+/** Dispara o scan (todas as pastas) e espera terminar (state != running). */
+export async function scanAndWait(ctx: APIRequestContext, timeoutMs = 60_000): Promise<ScanStatus> {
+  const res = await ctx.post('/api/library/scan');
+  expect(res.status(), await res.text()).toBe(202);
+  return waitIdle(ctx, timeoutMs);
+}
+
+/** Garante a biblioteca carregada (scan só se ainda não há todas as faixas). */
+export async function ensureScanned(ctx: APIRequestContext, expected = manifest.tracks.length) {
   const res = await ctx.get('/api/tracks?size=1');
   expect(res.status()).toBe(200);
-  if ((await res.json()).total < manifest.tracks.length) await scanAndWait(ctx);
+  if ((await res.json()).total < expected) await scanAndWait(ctx);
 }
 
 export async function allTracks(ctx: APIRequestContext): Promise<Track[]> {
@@ -72,8 +132,67 @@ export async function allTracks(ctx: APIRequestContext): Promise<Track[]> {
   return (await res.json()).items;
 }
 
-export async function trackByTitle(ctx: APIRequestContext, title: string): Promise<Track> {
-  const t = (await allTracks(ctx)).find((x) => x.title === title);
-  if (!t) throw new Error(`faixa "${title}" não encontrada em /api/tracks`);
-  return t;
+/**
+ * Faixa pelo título. Com duas pastas, "Correnteza" e "Onda Longa" existem nas duas:
+ * passe `album` (ou `format`) para escolher.
+ */
+export async function trackByTitle(ctx: APIRequestContext, title: string, where: { album?: string; format?: string } = {}): Promise<Track> {
+  const list = (await allTracks(ctx)).filter((x) => x.title === title
+    && (!where.album || x.album.title === where.album) && (!where.format || x.format === where.format));
+  if (!list.length) throw new Error(`faixa "${title}" ${JSON.stringify(where)} não encontrada em /api/tracks`);
+  if (list.length > 1) throw new Error(`faixa "${title}" ambígua (${list.length}); passe album ou format`);
+  return list[0];
+}
+
+/** Faixa do catálogo que corresponde a uma faixa do manifest (título + álbum). */
+export async function trackOf(ctx: APIRequestContext, t: ManifestTrack): Promise<Track> {
+  return trackByTitle(ctx, t.title, { album: t.album });
+}
+
+// ---- pastas (Configurações, só local) ----
+
+export async function roots(ctx: APIRequestContext): Promise<Root[]> {
+  const res = await ctx.get('/api/settings/roots');
+  expect(res.status(), await res.text()).toBe(200);
+  return res.json();
+}
+
+export async function rootOf(ctx: APIRequestContext, key: RootKey): Promise<Root> {
+  const want = env.roots[key].replaceAll('\\', '/').toLowerCase();
+  const r = (await roots(ctx)).find((x) => x.path.replaceAll('\\', '/').toLowerCase().replace(/\/$/, '') === want);
+  if (!r) throw new Error(`pasta ${key} (${env.roots[key]}) não cadastrada; rode qa-env up`);
+  return r;
+}
+
+/** Cadastra a pasta (se faltar) e espera o scan. */
+export async function ensureRoot(ctx: APIRequestContext, key: RootKey) {
+  const list = await roots(ctx);
+  const want = env.roots[key].replaceAll('\\', '/').toLowerCase();
+  if (list.some((x) => x.path.replaceAll('\\', '/').toLowerCase().replace(/\/$/, '') === want)) return;
+  await waitIdle(ctx);
+  const res = await ctx.post('/api/settings/roots', { data: { path: env.roots[key], label: key === 'pc' ? 'PC' : 'HD externo' } });
+  expect(res.status(), await res.text()).toBe(201);
+  await waitIdle(ctx);
+}
+
+/** "Desconecta o HD": renomeia a pasta de trabalho (só dentro de tests/.work). Devolve a função que reconecta. */
+export function disconnect(key: RootKey): () => void {
+  const path = env.roots[key];
+  const away = `${path}.desconectado`;
+  if (!existsSync(path)) throw new Error(`pasta ${path} não existe (já desconectada?)`);
+  renameSync(path, away);
+  let done = false;
+  return () => { if (!done && existsSync(away)) { renameSync(away, path); done = true; } };
+}
+
+/** O contrato verifica online/offline no máximo a cada 30 s por pasta; espera até ver o status pedido. */
+export async function waitRootStatus(ctx: APIRequestContext, key: RootKey, status: 'online' | 'offline', timeoutMs = 45_000) {
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    await ctx.get('/api/tracks?size=1'); // "antes de servir o catálogo" o app reconfere a pasta
+    const r = await rootOf(ctx, key);
+    if (r.status === status) return r;
+    if (Date.now() > end) throw new Error(`pasta ${key} continua ${r.status} depois de ${timeoutMs} ms`);
+    await new Promise((res) => setTimeout(res, 1000));
+  }
 }

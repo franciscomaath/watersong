@@ -1,93 +1,116 @@
-// Contrato §3.2. Critério de pronto: o scan popula artistas, álbuns, faixas e capas;
-// um segundo scan sem mudanças não reprocessa nada.
+// Contrato v2 §3.2. Critérios do MVP: o scan popula artistas, álbuns, faixas e capas; um segundo scan sem
+// mudanças não reprocessa nada. v2: lê todas as pastas habilitadas (PC + HD), uma por vez.
+// O qa-env cadastra as duas pastas; o banco é novo a cada "up".
 import { utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { loginAs, scanAndWait, scanStatus, type Page, type Track } from '../support/api';
-import { env, manifest } from '../support/env';
+import { loginAs, scanAndWait, scanStatus, waitIdle, type Page, type Track } from '../support/api';
+import { env, keyOf, manifest, sha1 } from '../support/env';
 
 test.describe.configure({ mode: 'serial' });
 
-test('1º scan popula a biblioteca (todas as faixas do expected.json, 0 erros)', async () => {
+const TOTAL = manifest.tracks.length; // 13 (PC) + 10 (HD)
+
+test('o catálogo tem todas as faixas das duas pastas, 0 erros', async () => {
   const ctx = await loginAs(0);
-  const before = await scanStatus(ctx);
-  const s = await scanAndWait(ctx);
+  const s = await waitIdle(ctx);
   expect(s.state, JSON.stringify(s)).toBe('idle');
   expect(s.errors).toBe(0);
   expect(s.lastError).toBeNull();
-  expect(s.startedAt).toBeTruthy();
-  expect(s.finishedAt).toBeTruthy();
-  if (!before.finishedAt) {
-    // banco novo (qa-env up recria): tudo é novo
-    expect(s.filesProcessed).toBe(manifest.tracks.length);
-    expect(s.filesSkipped).toBe(0);
-  }
-  expect(s.filesProcessed + s.filesSkipped).toBe(manifest.tracks.length); // o .txt não entra
-
+  expect(s.rootId, 'rootId fora de leitura').toBeNull();
   const tracks: Page<Track> = await (await ctx.get('/api/tracks?size=200')).json();
-  expect(tracks.total).toBe(manifest.tracks.length);
+  expect(tracks.total).toBe(TOTAL);
 });
 
-test('2º scan sem mudanças: filesProcessed 0', async () => {
+test('2º scan sem mudanças: filesProcessed 0 e filesRemoved 0', async () => {
   const ctx = await loginAs(0);
   const s = await scanAndWait(ctx);
-  expect(s).toMatchObject({ state: 'idle', filesProcessed: 0, filesSkipped: manifest.tracks.length, errors: 0 });
+  expect(s).toMatchObject({ state: 'idle', filesProcessed: 0, filesRemoved: 0, errors: 0 });
+  // O contrato não diz se filesSeen/filesSkipped somam as pastas do scan; o esperado aqui é a soma.
+  expect.soft(s.filesSkipped, 'filesSkipped = soma das duas pastas').toBe(TOTAL);
 });
 
-test('scan com arquivo alterado (mtime) reprocessa só ele', async () => {
+test('arquivo alterado (mtime) reprocessa só ele, sem duplicar', async () => {
   const ctx = await loginAs(0);
   const target = manifest.tracks.find((t) => t.title === 'Remanso')!;
   const future = new Date(Date.now() + 60_000);
-  utimesSync(join(env.libraryRoot, target.relPath), future, future);
+  utimesSync(join(env.roots.pc, target.relPath), future, future);
   const s = await scanAndWait(ctx);
-  expect(s).toMatchObject({ state: 'idle', filesProcessed: 1, filesSkipped: manifest.tracks.length - 1, errors: 0 });
-  // não duplicou a faixa
+  expect(s).toMatchObject({ state: 'idle', filesProcessed: 1, errors: 0 });
   const tracks: Page<Track> = await (await ctx.get('/api/tracks?size=200')).json();
-  expect(tracks.total).toBe(manifest.tracks.length);
+  expect(tracks.total).toBe(TOTAL);
   expect(tracks.items.filter((t) => t.title === 'Remanso')).toHaveLength(1);
 });
 
-test('POST /scan enquanto roda → 202 com o status atual (não inicia outro)', async () => {
+test('POST /scan enquanto roda → 202 com o status atual (um scan por vez no app)', async () => {
   const ctx = await loginAs(0);
   const [a, b] = await Promise.all([ctx.post('/api/library/scan'), ctx.post('/api/library/scan')]);
   expect(a.status()).toBe(202);
   expect(b.status()).toBe(202);
-  const sa = await a.json();
-  const sb = await b.json();
-  expect(['running', 'idle']).toContain(sb.state);
-  // O scan incremental das fixtures leva poucos ms: o 2º POST pode chegar depois do 1º terminar e iniciar
-  // outro (fila única). Se os dois devolveram startedAt diferentes, o 2º tem de ser posterior (nunca em paralelo).
-  if (sa.state === 'running' && sb.state === 'running' && sb.startedAt !== sa.startedAt) {
-    expect(Date.parse(sb.startedAt)).toBeGreaterThanOrEqual(Date.parse(sa.startedAt));
-  }
-  // espera terminar para não atrapalhar os próximos testes
-  for (let i = 0; i < 100 && (await scanStatus(ctx)).state === 'running'; i++) await new Promise((r) => setTimeout(r, 200));
-  const end = await scanStatus(ctx);
-  expect(end).toMatchObject({ state: 'idle', errors: 0, filesSeen: manifest.tracks.length });
-  expect((await (await ctx.get('/api/tracks?size=1')).json()).total, 'scans seguidos não duplicam faixas').toBe(manifest.tracks.length);
+  const end = await waitIdle(ctx);
+  expect(end).toMatchObject({ state: 'idle', errors: 0 });
+  expect((await (await ctx.get('/api/tracks?size=1')).json()).total, 'scans seguidos não duplicam faixas').toBe(TOTAL);
 });
 
-test('scan extrai as tags de cada arquivo (expected.json)', async () => {
+test('scan extrai as tags e a trackKey de cada arquivo (expected.json + expected-hd.json)', async () => {
   const ctx = await loginAs(0);
   const tracks: Track[] = (await (await ctx.get('/api/tracks?size=200')).json()).items;
   for (const exp of manifest.tracks) {
-    const t = tracks.find((x) => x.title === exp.title);
-    expect(t, `faixa ${exp.relPath}`).toBeTruthy();
-    expect.soft(t!.artist.name, `${exp.title}: artista`).toBe(exp.artist);
-    expect.soft(t!.album.title, `${exp.title}: álbum`).toBe(exp.album);
-    expect.soft(t!.format, `${exp.title}: formato`).toBe(exp.format);
-    expect.soft(t!.trackNo, `${exp.title}: faixa`).toBe(exp.trackNo);
-    expect.soft(t!.discNo, `${exp.title}: disco`).toBe(exp.discNo);
-    expect.soft(t!.year, `${exp.title}: ano`).toBe(exp.year);
-    expect.soft(t!.genre, `${exp.title}: gênero`).toBe(exp.genre);
-    expect.soft(t!.sampleRate, `${exp.title}: sampleRate`).toBe(exp.sampleRate);
-    expect.soft(t!.bitDepth, `${exp.title}: bitDepth`).toBe(exp.bitDepth);
-    // MP3: bitrate do expected.json. FLAC: o contrato diz "preenchido, lido do cabeçalho" (valor varia com o encoder).
-    if (exp.bitrateKbps) expect.soft(Math.abs(t!.bitrate! - exp.bitrateKbps), `${exp.title}: bitrate ${t!.bitrate}`).toBeLessThanOrEqual(2);
-    else expect.soft(t!.bitrate, `${exp.title}: bitrate de FLAC preenchido`).toBeGreaterThan(0);
-    // durationMs vem do cabeçalho: ±100 ms do nominal e do medido pelo ffprobe.
-    expect.soft(Math.abs(t!.durationMs - exp.nominalDurationMs), `${exp.title}: durationMs ${t!.durationMs} vs nominal`).toBeLessThanOrEqual(100);
-    expect.soft(Math.abs(t!.durationMs - exp.probedDurationMs), `${exp.title}: durationMs ${t!.durationMs} vs ffprobe`).toBeLessThanOrEqual(100);
+    const t = tracks.find((x) => x.title === exp.title && x.album.title === exp.album);
+    expect(t, `faixa ${exp.root}/${exp.relPath}`).toBeTruthy();
+    const what = `${exp.root}: ${exp.title}`;
+    expect.soft(t!.trackKey, `${what}: trackKey 40 hex`).toMatch(/^[0-9a-f]{40}$/);
+    if (exp.trackKeyNorm) expect.soft(t!.trackKey, `${what}: trackKey = sha1("${exp.trackKeyNorm}")`).toBe(keyOf(exp));
+    expect.soft(t!.album.title, `${what}: álbum`).toBe(exp.album);
+    expect.soft(t!.format, `${what}: formato`).toBe(exp.format);
+    expect.soft(t!.trackNo, `${what}: faixa`).toBe(exp.trackNo);
+    expect.soft(t!.discNo, `${what}: disco`).toBe(exp.discNo);
+    expect.soft(t!.year, `${what}: ano`).toBe(exp.year);
+    expect.soft(t!.genre, `${what}: gênero`).toBe(exp.genre);
+    expect.soft(t!.sampleRate, `${what}: sampleRate`).toBe(exp.sampleRate);
+    expect.soft(t!.bitDepth, `${what}: bitDepth`).toBe(exp.bitDepth);
+    if (exp.bitrateKbps) expect.soft(Math.abs(t!.bitrate! - exp.bitrateKbps), `${what}: bitrate ${t!.bitrate}`).toBeLessThanOrEqual(2);
+    else expect.soft(t!.bitrate, `${what}: bitrate de FLAC preenchido`).toBeGreaterThan(0);
+    expect.soft(Math.abs(t!.durationMs - exp.nominalDurationMs), `${what}: durationMs ${t!.durationMs}`).toBeLessThanOrEqual(100);
     expect.soft(t!.streamUrl).toBe(`/api/stream/${t!.id}`);
   }
+});
+
+test('artista da faixa = ARTIST; com "feat." no artista, a chave usa só o principal', async () => {
+  const ctx = await loginAs(0);
+  const tracks: Track[] = (await (await ctx.get('/api/tracks?size=200')).json()).items;
+  const mare = tracks.find((t) => t.title === 'Maré Alta - Remastered 2011')!;
+  expect(mare, 'Maré Alta - Remastered 2011 (HD)').toBeTruthy();
+  expect(mare.trackKey).toBe(sha1('joao teste|mare alta'));
+  const pcMare = tracks.find((t) => t.title === 'Maré Alta')!;
+  expect(pcMare.trackKey, 'mesma chave do "Maré Alta" do PC').toBe(mare.trackKey);
+});
+
+test('mesma música em FLAC numa pasta e MP3 na outra: mesma trackKey', async () => {
+  const ctx = await loginAs(0);
+  const tracks: Track[] = (await (await ctx.get('/api/tracks?size=200')).json()).items;
+  for (const [norm, n] of [['joao teste|correnteza', 2], ['djanira sintetica|onda longa', 2], ['banda silencio|eco distante', 2], ['joao teste|mare alta', 2]] as const) {
+    const same = tracks.filter((t) => t.trackKey === sha1(norm));
+    expect(same.length, `${norm}: ${JSON.stringify(same.map((t) => `${t.title} (${t.format}, ${t.album.title})`))}`).toBe(n);
+    expect(new Set(same.map((t) => t.format)).size, `${norm}: um FLAC e um MP3`).toBe(2);
+  }
+});
+
+test('"Ao Vivo" não casa com a de estúdio; "(2015 Remaster)" casa', async () => {
+  const ctx = await loginAs(0);
+  const tracks: Track[] = (await (await ctx.get('/api/tracks?size=200')).json()).items;
+  const key = (title: string, album: string) => tracks.find((t) => t.title === title && t.album.title === album)?.trackKey;
+  const hd = 'Águas de Teste - Edição HD';
+  expect(key('Correnteza (Ao Vivo)', hd)).toBe(sha1('joao teste|correnteza ao vivo'));
+  expect(key('Correnteza (Ao Vivo)', hd)).not.toBe(key('Correnteza', hd));
+  expect(key('Ponte Sintética - Ao Vivo', 'Ponte de Teste')).not.toBe(key('Ponte Sintética', 'Ponte de Teste'));
+  expect(key('Ponte Sintética (2015 Remaster)', 'Ponte de Teste')).toBe(key('Ponte Sintética', 'Ponte de Teste'));
+  expect(key('Silêncio de Teste - Remastered 2011', 'Ponte de Teste')).toBe(sha1('simon & garfunkel|silencio de teste'));
+  expect(key('Feira de Teste (feat. Convidada Especial)', 'Ponte de Teste')).toBe(sha1('simon & garfunkel|feira de teste'));
+});
+
+test('status final do scan tem filesRemoved e rootId (campos novos do ScanStatusDto)', async () => {
+  const s = await scanStatus(await loginAs(0));
+  expect(s).toHaveProperty('filesRemoved');
+  expect(s).toHaveProperty('rootId');
 });

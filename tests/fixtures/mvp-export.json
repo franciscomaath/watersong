@@ -1,0 +1,472 @@
+{
+  "format": "watersong-mvp-export",
+  "version": 1,
+  "exportedAt": "2026-12-16T21:00:00Z",
+  "users": [
+    {
+      "username": "qa_ana",
+      "displayName": "Ana QA"
+    },
+    {
+      "username": "qa_bia",
+      "displayName": "Bia QA"
+    },
+    {
+      "username": "qa_fantasma",
+      "displayName": "Perfil que não existe no app"
+    }
+  ],
+  "favorites": [
+    {
+      "username": "qa_ana",
+      "createdAt": "2026-11-01T10:00:00.000Z",
+      "title": "Correnteza",
+      "artistName": "João Teste",
+      "albumTitle": "Águas de Teste",
+      "durationMs": 8000
+    },
+    {
+      "username": "qa_ana",
+      "createdAt": "2026-11-02T10:00:00.000Z",
+      "title": "Canção Que Não Existe",
+      "artistName": "Artista Ausente",
+      "albumTitle": "Álbum Ausente",
+      "durationMs": 200000
+    },
+    {
+      "username": "qa_bia",
+      "createdAt": "2026-11-03T10:00:00.000Z",
+      "title": "Onda Longa",
+      "artistName": "Djanira Sintética",
+      "albumTitle": "100% Ondas",
+      "durationMs": 10000
+    },
+    {
+      "username": "qa_fantasma",
+      "createdAt": "2026-11-04T10:00:00.000Z",
+      "title": "Remanso",
+      "artistName": "João Teste",
+      "albumTitle": "Águas de Teste",
+      "durationMs": 7000
+    }
+  ],
+  "playlists": [
+    {
+      "username": "qa_ana",
+      "name": "Tabela track_key",
+      "createdAt": "2026-11-05T10:00:00.000Z",
+      "items": [
+        {
+          "title": "Correnteza",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K01",
+          "durationMs": 180000
+        },
+        {
+          "title": "CORRENTEZA",
+          "artistName": "JOÃO TESTE",
+          "albumTitle": "Caso K02",
+          "durationMs": 180000
+        },
+        {
+          "title": "Corrénteza",
+          "artistName": "Joao Teste",
+          "albumTitle": "Caso K03",
+          "durationMs": 180000
+        },
+        {
+          "title": "  Correnteza  ",
+          "artistName": "  João   Teste ",
+          "albumTitle": "Caso K04",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza (2015 Remaster)",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K05",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza - Remastered 2011",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K06",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza - 2011 Remaster",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K07",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza [Remasterizado 2009]",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K08",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza (Deluxe Edition)",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K09",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza - Mono",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K10",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza (Stereo)",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K11",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza (Versão 2009)",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K12",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza - Version 2009",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K13",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza - 1999",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K14",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza (2019)",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K15",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza (feat. Convidada Especial)",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K16",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza feat. Convidada",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K17",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza ft. Convidada",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K18",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza featuring Convidada",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K19",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza",
+          "artistName": "João Teste feat. Convidada Especial",
+          "albumTitle": "Caso K20",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza",
+          "artistName": "João Teste ft. Convidada",
+          "albumTitle": "Caso K21",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza",
+          "artistName": "João Teste; Banda Silêncio",
+          "albumTitle": "Caso K22",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza",
+          "artistName": "João Teste/Banda Silêncio",
+          "albumTitle": "Caso K23",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza - Remastered 2011 - Mono",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K24",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza (feat. Convidada) - Remastered 2011",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K25",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza (Ao Vivo)",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K30",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza - Ao Vivo",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K31",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza (ao vivo)",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K32",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza (Ao Vivo) - Remastered 2011",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K33",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza (Live)",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K34",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza (Acústico)",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K35",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza - Acoustic",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K36",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza (Versão Acústica)",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K37",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza (Radio Edit)",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K38",
+          "durationMs": 180000
+        },
+        {
+          "title": "Tema (Parte 1)",
+          "artistName": "Banda Silêncio",
+          "albumTitle": "Caso K39",
+          "durationMs": 180000
+        },
+        {
+          "title": "Tema (Parte 1) - Remastered 2011",
+          "artistName": "Banda Silêncio",
+          "albumTitle": "Caso K40",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza",
+          "artistName": "Convidada Especial",
+          "albumTitle": "Caso K41",
+          "durationMs": 180000
+        },
+        {
+          "title": "Ponte Sintética",
+          "artistName": "Simon & Garfunkel",
+          "albumTitle": "Caso K50",
+          "durationMs": 180000
+        },
+        {
+          "title": "Ponte Sintética (2015 Remaster)",
+          "artistName": "Simon & Garfunkel",
+          "albumTitle": "Caso K51",
+          "durationMs": 180000
+        },
+        {
+          "title": "Ponte Sintética",
+          "artistName": "SIMON & GARFUNKEL feat. Convidada",
+          "albumTitle": "Caso K52",
+          "durationMs": 180000
+        },
+        {
+          "title": "Ponte Sintética",
+          "artistName": "Simon",
+          "albumTitle": "Caso K53",
+          "durationMs": 180000
+        },
+        {
+          "title": "Ponte Sintética - Ao Vivo",
+          "artistName": "Simon & Garfunkel",
+          "albumTitle": "Caso K54",
+          "durationMs": 180000
+        },
+        {
+          "title": "Eco, Distante!",
+          "artistName": "Banda Silêncio",
+          "albumTitle": "Caso K60",
+          "durationMs": 180000
+        },
+        {
+          "title": "Eco Distante [Mono]",
+          "artistName": "Banda Silêncio",
+          "albumTitle": "Caso K61",
+          "durationMs": 180000
+        },
+        {
+          "title": "Ｅｃｏ Distante",
+          "artistName": "Ｂａｎｄａ Silêncio",
+          "albumTitle": "Caso K62",
+          "durationMs": 180000
+        },
+        {
+          "title": "Eco Distante",
+          "artistName": "Banda Silêncio/Convidada Especial",
+          "albumTitle": "Caso K63",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza (feat. Convidada) (Ao Vivo)",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K90",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza",
+          "artistName": "João Teste (feat. Convidada)",
+          "albumTitle": "Caso K91",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza – Remastered 2011",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K92",
+          "durationMs": 180000
+        },
+        {
+          "title": "Correnteza — Remastered 2011",
+          "artistName": "João Teste",
+          "albumTitle": "Caso K95",
+          "durationMs": 180000
+        },
+        {
+          "title": "Eco Distante (Ao Vivo) [feat. Convidada]",
+          "artistName": "Banda Silêncio",
+          "albumTitle": "Caso K96",
+          "durationMs": 180000
+        },
+        {
+          "title": "Don't Stop",
+          "artistName": "Banda Silêncio",
+          "albumTitle": "Caso K93",
+          "durationMs": 180000
+        },
+        {
+          "title": "Rock & Roll de Teste",
+          "artistName": "Banda Silêncio",
+          "albumTitle": "Caso K94",
+          "durationMs": 180000
+        }
+      ]
+    },
+    {
+      "username": "qa_bia",
+      "name": "Domingo de Teste",
+      "createdAt": "2026-11-06T10:00:00.000Z",
+      "items": [
+        {
+          "title": "Ponte Sintética",
+          "artistName": "Simon & Garfunkel",
+          "albumTitle": "Ponte de Teste",
+          "durationMs": 5000
+        },
+        {
+          "title": "Correnteza",
+          "artistName": "João Teste",
+          "albumTitle": "Águas de Teste",
+          "durationMs": 8000
+        },
+        {
+          "title": "Canção Que Não Existe",
+          "artistName": "Artista Ausente",
+          "albumTitle": "Álbum Ausente",
+          "durationMs": 200000
+        },
+        {
+          "title": "Correnteza",
+          "artistName": "João Teste",
+          "albumTitle": "Águas de Teste",
+          "durationMs": 8000
+        }
+      ]
+    },
+    {
+      "username": "qa_bia",
+      "name": "Playlist Vazia",
+      "createdAt": "2026-11-07T10:00:00.000Z",
+      "items": []
+    },
+    {
+      "username": "qa_fantasma",
+      "name": "Não deve entrar",
+      "createdAt": "2026-11-08T10:00:00.000Z",
+      "items": [
+        {
+          "title": "Remanso",
+          "artistName": "João Teste",
+          "albumTitle": "Águas de Teste",
+          "durationMs": 7000
+        }
+      ]
+    }
+  ],
+  "plays": [
+    {
+      "username": "qa_ana",
+      "startedAt": "2026-11-10T20:00:00.000Z",
+      "playedMs": 183000,
+      "source": "album",
+      "title": "Correnteza",
+      "artistName": "João Teste",
+      "albumTitle": "Águas de Teste",
+      "durationMs": 8000
+    },
+    {
+      "username": "qa_ana",
+      "startedAt": "2026-11-10T20:03:00.000Z",
+      "playedMs": 4000,
+      "source": "search",
+      "title": "Canção Que Não Existe",
+      "artistName": "Artista Ausente",
+      "albumTitle": "Álbum Ausente",
+      "durationMs": 200000
+    },
+    {
+      "username": "qa_bia",
+      "startedAt": "2026-11-11T08:00:00.000Z",
+      "playedMs": 0,
+      "source": "playlist",
+      "title": "Onda Longa",
+      "artistName": "Djanira Sintética",
+      "albumTitle": "100% Ondas",
+      "durationMs": 10000
+    },
+    {
+      "username": "qa_fantasma",
+      "startedAt": "2026-11-12T08:00:00.000Z",
+      "playedMs": 1000,
+      "source": "album",
+      "title": "Remanso",
+      "artistName": "João Teste",
+      "albumTitle": "Águas de Teste",
+      "durationMs": 7000
+    }
+  ]
+}

@@ -1,6 +1,10 @@
 // Contrato §3.5. Critério de pronto: cada reprodução gera um registro em plays com played_ms.
-import { expect, test } from '@playwright/test';
-import { allTracks, ensureScanned, expectProblem, loginAs, type Track } from '../support/api';
+// v2: o id do play é UUID; o servidor resolve trackId → trackKey + cópia; recent é um por trackKey, com a cópia.
+import { expect, test, type APIRequestContext } from '@playwright/test';
+import { allTracks, ensureScanned, expectProblem, HEX40, loginAs, UUID, type Resolved, type Track } from '../support/api';
+import { keyOf, manifest } from '../support/env';
+
+type Recent = Resolved & { playedAt: string; source: string };
 
 let tracks: Track[];
 test.beforeAll(async () => {
@@ -8,16 +12,28 @@ test.beforeAll(async () => {
   await ensureScanned(ctx);
   tracks = await allTracks(ctx);
 });
-const id = (title: string) => tracks.find((t) => t.title === title)!.id;
+/** Faixa pelo título; nas duplicadas (Correnteza, Onda Longa), a do PC, salvo se o álbum for informado. */
+const trackOf = (title: string, album?: string) => {
+  const exp = manifest.tracks.find((t) => t.title === title && (album ? t.album === album : t.root === 'pc'))!;
+  return tracks.find((t) => t.title === title && t.album.title === exp.album)!;
+};
+const id = (title: string, album?: string) => trackOf(title, album).id;
+const recentOf = async (ctx: APIRequestContext, limit = 100): Promise<Recent[]> =>
+  (await ctx.get(`/api/plays/recent?limit=${limit}`)).json();
 
-test('POST /api/plays → 201 {id}; aparece em /recent com source e playedAt', async () => {
+test('POST /api/plays → 201 {id UUID}; aparece em /recent com source, playedAt e a cópia', async () => {
   const ctx = await loginAs(0);
   const startedAt = new Date(Date.now() - 10_000).toISOString().replace(/\.\d+Z$/, 'Z');
   const res = await ctx.post('/api/plays', { data: { trackId: id('Maresia'), source: 'album', startedAt, playedMs: 4200 } });
   expect(res.status(), await res.text()).toBe(201);
-  expect(await res.json()).toEqual({ id: expect.any(Number) });
-  const recent = await (await ctx.get('/api/plays/recent?limit=5')).json();
-  expect(recent[0]).toMatchObject({ source: 'album', track: { id: id('Maresia'), title: 'Maresia' } });
+  expect(await res.json()).toEqual({ id: expect.stringMatching(UUID) });
+  const recent = await recentOf(ctx, 5);
+  const maresia = manifest.tracks.find((t) => t.title === 'Maresia')!;
+  expect(recent[0]).toMatchObject({
+    source: 'album', trackKey: keyOf(maresia), title: 'Maresia', artistName: 'Djanira Sintética', albumTitle: '100% Ondas',
+    available: true, track: { id: id('Maresia'), title: 'Maresia' },
+  });
+  expect(recent[0].durationMs, 'durationMs da cópia').toBeGreaterThan(0);
   expect(recent[0].playedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/);
 });
 
@@ -36,21 +52,52 @@ test('recent: uma linha por faixa (a mais recente), mais nova primeiro', async (
     expect((await ctx.post('/api/plays', { data: { trackId: id(title), source: 'queue', playedMs: 0 } })).status()).toBe(201);
     await new Promise((r) => setTimeout(r, 50));
   }
-  const recent: { track: Track; playedAt: string }[] = await (await ctx.get('/api/plays/recent?limit=100')).json();
-  const titles = recent.map((r) => r.track.title);
+  const recent = await recentOf(ctx);
+  const titles = recent.map((r) => r.title);
   expect(titles[0]).toBe('Remanso');
   expect(titles[1]).toBe('Pausa');
   expect(titles.filter((t) => t === 'Remanso')).toHaveLength(1);
   const times = recent.map((r) => Date.parse(r.playedAt));
   expect(times).toEqual([...times].sort((a, b) => b - a));
+  for (const r of recent) expect(r.trackKey).toMatch(HEX40);
+});
+
+test('v2: tocar a cópia MP3 e depois a FLAC de Correnteza dá UMA linha no recent (mesma trackKey)', async () => {
+  const ctx = await loginAs(0);
+  const mp3 = trackOf('Correnteza', 'Águas de Teste');
+  const flac = trackOf('Correnteza', 'Águas de Teste - Edição HD');
+  expect(mp3.trackKey).toBe(flac.trackKey);
+  for (const t of [mp3, flac]) {
+    expect((await ctx.post('/api/plays', { data: { trackId: t.id, source: 'album', playedMs: 0 } })).status()).toBe(201);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  const recent = await recentOf(ctx);
+  expect(recent.filter((r) => r.trackKey === mp3.trackKey)).toHaveLength(1);
+  expect(recent[0].trackKey).toBe(mp3.trackKey);
+  expect(recent[0].available).toBe(true);
+  expect([mp3.id, flac.id]).toContain(recent[0].track?.id);
+});
+
+test('v2: "Ao Vivo" é outra chave: não some com a de estúdio no recent', async () => {
+  const ctx = await loginAs(0);
+  const live = trackOf('Correnteza (Ao Vivo)', 'Águas de Teste - Edição HD');
+  const studio = trackOf('Correnteza', 'Águas de Teste');
+  expect(live.trackKey).not.toBe(studio.trackKey);
+  for (const t of [studio, live]) {
+    expect((await ctx.post('/api/plays', { data: { trackId: t.id, source: 'search', playedMs: 0 } })).status()).toBe(201);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  const keys = (await recentOf(ctx)).slice(0, 2).map((r) => r.trackKey);
+  expect(keys).toEqual([live.trackKey, studio.trackKey]);
 });
 
 test('limit do recent respeitado (máx. 100)', async () => {
   const ctx = await loginAs(0);
-  const r = await (await ctx.get('/api/plays/recent?limit=1')).json();
+  const r = await recentOf(ctx, 1);
   expect(r).toHaveLength(1);
   const big = await ctx.get('/api/plays/recent?limit=1000');
   expect([200, 400]).toContain(big.status());
+  if (big.status() === 200) expect((await big.json()).length).toBeLessThanOrEqual(100);
 });
 
 for (const [label, data, status] of [
@@ -75,6 +122,6 @@ test('userId no corpo é ignorado (usuário vem da sessão)', async () => {
   const biaId = (await (await bia.get('/api/me')).json()).id;
   const res = await ana.post('/api/plays', { data: { trackId: id('Eco Distante'), source: 'search', playedMs: 500, userId: biaId } });
   expect(res.status()).toBe(201);
-  const biaRecent: { track: Track; source: string }[] = await (await bia.get('/api/plays/recent?limit=100')).json();
-  expect(biaRecent.find((r) => r.track.title === 'Eco Distante' && r.source === 'search')).toBeUndefined();
+  const biaRecent = await recentOf(bia);
+  expect(biaRecent.find((r) => r.title === 'Eco Distante' && r.source === 'search')).toBeUndefined();
 });

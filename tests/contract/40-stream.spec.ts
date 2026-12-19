@@ -3,7 +3,7 @@ import { readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { allTracks, ensureScanned, expectProblem, loginAs, type Track } from '../support/api';
-import { env, manifest } from '../support/env';
+import { env, manifest, type RootKey } from '../support/env';
 
 let tracks: Track[];
 test.beforeAll(async () => {
@@ -12,27 +12,33 @@ test.beforeAll(async () => {
   tracks = await allTracks(ctx);
 });
 
-function fileOf(title: string) {
-  const exp = manifest.tracks.find((t) => t.title === title)!;
-  return readFileSync(join(env.libraryRoot, exp.relPath));
+/** Arquivo original da faixa (pasta do PC, salvo se root = 'hd'). */
+function fileOf(title: string, root: RootKey = 'pc') {
+  const exp = manifest.tracks.find((t) => t.title === title && t.root === root)!;
+  return readFileSync(join(env.roots[root], exp.relPath));
+}
+/** Faixa do catálogo; "Correnteza" existe nas duas pastas: MP3 no PC, FLAC no HD. */
+function trackOf(title: string, root: RootKey = 'pc'): Track {
+  const exp = manifest.tracks.find((t) => t.title === title && t.root === root)!;
+  return tracks.find((x) => x.title === title && x.album.title === exp.album)!;
 }
 
-for (const [title, mime] of [['Correnteza', 'audio/mpeg'], ['Ressaca', 'audio/flac']] as const) {
-  test(`${title}: sem Range → 200, arquivo inteiro, Accept-Ranges, ${mime}`, async () => {
+for (const [title, mime, root] of [['Correnteza', 'audio/mpeg', 'pc'], ['Ressaca', 'audio/flac', 'pc'], ['Correnteza', 'audio/flac', 'hd']] as const) {
+  test(`${title} (${root}): sem Range → 200, arquivo inteiro, Accept-Ranges, ${mime}`, async () => {
     const ctx = await loginAs(0);
-    const t = tracks.find((x) => x.title === title)!;
+    const t = trackOf(title, root);
     const res = await ctx.get(t.streamUrl);
     expect(res.status()).toBe(200);
     expect(res.headers()['accept-ranges']).toBe('bytes');
     expect(res.headers()['content-type']).toContain(mime);
     const body = await res.body();
-    expect(body.equals(fileOf(title))).toBe(true);
+    expect(body.equals(fileOf(title, root))).toBe(true);
   });
 
-  test(`${title}: Range no meio → 206 + Content-Range e bytes certos`, async () => {
+  test(`${title} (${root}): Range no meio → 206 + Content-Range e bytes certos`, async () => {
     const ctx = await loginAs(0);
-    const t = tracks.find((x) => x.title === title)!;
-    const file = fileOf(title);
+    const t = trackOf(title, root);
+    const file = fileOf(title, root);
     const a = Math.floor(file.length / 2);
     const b = a + 999;
     const res = await ctx.get(t.streamUrl, { headers: { Range: `bytes=${a}-${b}` } });
@@ -45,7 +51,7 @@ for (const [title, mime] of [['Correnteza', 'audio/mpeg'], ['Ressaca', 'audio/fl
 
 test('Range aberto (bytes=a-) e sufixo (bytes=-n)', async () => {
   const ctx = await loginAs(0);
-  const t = tracks.find((x) => x.title === 'Onda Longa')!;
+  const t = trackOf('Onda Longa');
   const file = fileOf('Onda Longa');
   const open = await ctx.get(t.streamUrl, { headers: { Range: `bytes=${file.length - 500}-` } });
   expect(open.status()).toBe(206);
@@ -57,7 +63,7 @@ test('Range aberto (bytes=a-) e sufixo (bytes=-n)', async () => {
 
 test('Range fora do arquivo → 416', async () => {
   const ctx = await loginAs(0);
-  const t = tracks.find((x) => x.title === 'Espuma')!;
+  const t = trackOf('Espuma');
   const size = fileOf('Espuma').length;
   const res = await ctx.get(t.streamUrl, { headers: { Range: `bytes=${size + 10}-${size + 20}` } });
   expect(res.status()).toBe(416);
@@ -74,9 +80,9 @@ test('faixa inexistente → 404', async () => {
 
 test('arquivo sumido do disco → 404 (faixa continua no banco)', async () => {
   const ctx = await loginAs(0);
-  const exp = manifest.tracks.find((t) => t.title === 'Cachoeira')!;
-  const t = tracks.find((x) => x.title === 'Cachoeira')!;
-  const path = join(env.libraryRoot, exp.relPath);
+  const exp = manifest.tracks.find((t) => t.title === 'Cachoeira' && t.root === 'pc')!;
+  const t = trackOf('Cachoeira');
+  const path = join(env.roots.pc, exp.relPath);
   renameSync(path, `${path}.sumiu`);
   try {
     await expectProblem(await ctx.get(t.streamUrl), 404);

@@ -1,7 +1,8 @@
 // Contrato §3.3 (navegação) e §1 (paginação, 404). Critério: scan popula artistas, álbuns, faixas e capas.
+// v2: o catálogo junta as duas pastas (PC 13 faixas + HD externo 10 faixas, todas online).
 import { expect, test } from '@playwright/test';
-import { ensureScanned, expectProblem, loginAs, type Page, type Track } from '../support/api';
-import { manifest } from '../support/env';
+import { ensureScanned, expectProblem, HEX40, loginAs, trackByTitle, type Page, type Track } from '../support/api';
+import { keyOf, manifest } from '../support/env';
 
 type AlbumSummary = { id: number; title: string; artist: { id: number; name: string }; year: number | null; trackCount: number; durationMs: number; coverUrl: string | null };
 type ArtistSummary = { id: number; name: string; albumCount: number; trackCount: number; coverUrl: string | null };
@@ -14,7 +15,7 @@ async function albums(): Promise<AlbumSummary[]> {
   return page.items;
 }
 
-test('GET /api/albums: os 3 álbuns + "Álbum desconhecido", com capa certa', async () => {
+test(`GET /api/albums: os ${manifest.albums.length} álbuns das duas pastas + "Álbum desconhecido", com capa certa`, async () => {
   const items = await albums();
   for (const a of manifest.albums) {
     const got = items.find((x) => x.title === a.title);
@@ -43,7 +44,7 @@ test('GET /api/albums/{id}: faixas em ordem de disco e faixa', async () => {
 test('GET /api/albums?sort=title|year|recent e paginação', async () => {
   const ctx = await loginAs(0);
   const byTitle: Page<AlbumSummary> = await (await ctx.get('/api/albums?sort=title&size=2&page=0')).json();
-  expect(byTitle).toMatchObject({ page: 0, size: 2, total: 4 });
+  expect(byTitle).toMatchObject({ page: 0, size: 2, total: manifest.albums.length + 1 });
   expect(byTitle.items).toHaveLength(2);
   const page1: Page<AlbumSummary> = await (await ctx.get('/api/albums?sort=title&size=2&page=1')).json();
   expect(page1.items).toHaveLength(2);
@@ -77,8 +78,13 @@ test('GET /api/artists: inclui acento, desconhecido; ordem por sort_name', async
   const page: Page<ArtistSummary> = await (await ctx.get('/api/artists?size=200')).json();
   const names = page.items.map((a) => a.name);
   for (const n of ['João Teste', 'Djanira Sintética', 'Banda Silêncio', 'Artista desconhecido']) expect(names).toContain(n);
+  // João Teste: "Águas de Teste" (PC) + "Águas de Teste - Edição HD"; faixas em que ARTIST é exatamente "João Teste"
   const joao = page.items.find((a) => a.name === 'João Teste')!;
-  expect(joao).toMatchObject({ albumCount: 1, trackCount: 4 });
+  expect(joao).toMatchObject({
+    albumCount: manifest.albums.filter((a) => a.artist === 'João Teste').length,
+    trackCount: manifest.tracks.filter((t) => t.artist === 'João Teste').length,
+  });
+  expect(names, '"&" no nome do artista').toContain('Simon & Garfunkel');
   expect(joao.coverUrl).toMatch(/^\/api\/covers\/\d+$/);
 });
 
@@ -116,13 +122,13 @@ test('arquivo sem tags: título = nome do arquivo, artista e álbum desconhecido
 test('TrackDto completo; bitDepth null em MP3 e 24 no FLAC 24 bit', async () => {
   const ctx = await loginAs(0);
   // favoritos de outros testes (e2e) não podem vazar para cá
-  for (const f of await (await ctx.get('/api/favorites')).json()) await ctx.delete(`/api/favorites/${f.track.id}`);
-  const tracks: Track[] = (await (await ctx.get('/api/tracks?size=200')).json()).items;
-  const flac = tracks.find((t) => t.title === 'Ressaca')!;
+  for (const f of await (await ctx.get('/api/favorites')).json()) await ctx.delete(`/api/favorites/${f.trackKey}`);
+  const flac = await trackByTitle(ctx, 'Ressaca');
   expect(flac).toMatchObject({ format: 'flac', bitDepth: 24, sampleRate: 96000, favorite: false });
-  const mp3 = tracks.find((t) => t.title === 'Correnteza')!;
+  const mp3 = await trackByTitle(ctx, 'Correnteza', { format: 'mp3' });
   expect(mp3).toMatchObject({ format: 'mp3', bitDepth: null, favorite: false });
-  for (const key of ['id', 'title', 'artist', 'album', 'trackNo', 'discNo', 'durationMs', 'genre', 'year', 'format', 'bitrate', 'sampleRate', 'bitDepth', 'coverUrl', 'streamUrl', 'favorite']) {
+  expect(mp3.trackKey).toMatch(HEX40);
+  for (const key of ['id', 'trackKey', 'title', 'artist', 'album', 'trackNo', 'discNo', 'durationMs', 'genre', 'year', 'format', 'bitrate', 'sampleRate', 'bitDepth', 'coverUrl', 'streamUrl', 'favorite']) {
     expect(mp3, `TrackDto.${key}`).toHaveProperty(key);
   }
 });
@@ -136,4 +142,21 @@ test('404 ProblemDetail para álbum e artista inexistentes', async () => {
 test('id não numérico → 400 (não 500)', async () => {
   const ctx = await loginAs(0);
   await expectProblem(await ctx.get('/api/albums/abc'), 400);
+});
+
+test('as duas cópias de Correnteza (MP3 no PC, FLAC no HD) aparecem como faixas separadas com a mesma trackKey', async () => {
+  const ctx = await loginAs(0);
+  const tracks: Track[] = (await (await ctx.get('/api/tracks?size=200')).json()).items;
+  const copies = tracks.filter((t) => t.title === 'Correnteza');
+  expect(copies.map((t) => t.format).sort()).toEqual(['flac', 'mp3']);
+  expect(new Set(copies.map((t) => t.album.title))).toEqual(new Set(['Águas de Teste', 'Águas de Teste - Edição HD']));
+  expect(copies[0].trackKey).toBe(copies[1].trackKey);
+  const exp = manifest.tracks.find((t) => t.title === 'Correnteza')!;
+  expect(copies[0].trackKey).toBe(keyOf(exp));
+  expect(copies[0].id).not.toBe(copies[1].id);
+});
+
+test('GET /api/tracks: total = faixas das duas pastas', async () => {
+  const ctx = await loginAs(0);
+  expect((await (await ctx.get('/api/tracks?size=1')).json()).total).toBe(manifest.tracks.length);
 });

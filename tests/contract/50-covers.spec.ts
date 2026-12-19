@@ -1,4 +1,5 @@
-// Contrato §3.4 capas. Critério: o scan popula capas (embutida e folder.jpg), em miniaturas.
+// Contrato §3.4 capas. Critério: o scan popula capas (embutida, folder.jpg e cover.jpg), em miniaturas.
+// v2: cache em WATERSONG_DATA_DIR/covers; álbuns do HD externo também.
 import { expect, test } from '@playwright/test';
 import { ensureScanned, expectProblem, loginAs } from '../support/api';
 
@@ -28,7 +29,8 @@ function jpegSize(buf: Buffer): { w: number; h: number } {
   throw new Error('SOF não encontrado');
 }
 
-for (const album of ['Águas de Teste', '100% Ondas']) {
+// embutida (PC), folder.jpg (PC), cover.jpg (HD), embutida em MP3 (HD)
+for (const album of ['Águas de Teste', '100% Ondas', 'Águas de Teste - Edição HD', 'Ponte de Teste']) {
   test(`${album}: miniaturas quadradas 96/300/600 em JPEG, cache e ETag`, async () => {
     const ctx = await loginAs(0);
     const a = byTitle[album];
@@ -55,9 +57,12 @@ test('size inválido → 400', async () => {
   await expectProblem(await ctx.get(`/api/covers/${byTitle['Águas de Teste'].id}?size=123`), 400);
 });
 
-test('álbum sem capa → coverUrl null e /api/covers → 404', async () => {
-  const ctx = await loginAs(0);
-  const a = byTitle['Sem Capa'];
-  expect(a.coverUrl).toBeNull();
-  await expectProblem(await ctx.get(`/api/covers/${a.id}`), 404);
-});
+for (const album of ['Sem Capa', 'Encontros de Teste']) {
+  test(`álbum sem capa (${album}) → coverUrl null e /api/covers → 404`, async () => {
+    const ctx = await loginAs(0);
+    const a = byTitle[album];
+    expect(a, album).toBeTruthy();
+    expect(a.coverUrl).toBeNull();
+    await expectProblem(await ctx.get(`/api/covers/${a.id}`), 404);
+  });
+}

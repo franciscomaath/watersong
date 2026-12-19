@@ -18,8 +18,9 @@ test('buscar "joao teste": filtros Músicas e Álbuns mostram resultados', async
 
   await test.step('Tudo: as três seções', async () => {
     await expect(artistas).toContainText('João Teste');
-    await expect(albuns.getByRole('link', { name: /Águas de Teste/ })).toBeVisible();
-    for (const t of faixas) await expect(musicas.getByRole('button', { name: new RegExp(`^(\\d+ )?${t}.*João Teste`) })).toBeVisible();
+    await expect(albuns.getByRole('link', { name: /^Águas de Teste João/ })).toBeVisible();
+    for (const t of faixas) await expect(musicas.getByRole('button', { name: new RegExp(`^(\\d+ )?${t}.*João Teste`) }).first()).toBeVisible();
+    await expect(albuns.getByRole('link', { name: /^Águas de Teste - Edição HD/ }), 'v2: o álbum do HD também').toBeVisible();
     await expectNoHorizontalScroll(page, 'busca por artista (Tudo)');
   });
 
@@ -30,7 +31,8 @@ test('buscar "joao teste": filtros Músicas e Álbuns mostram resultados', async
     await expect(artistas).toHaveCount(0);
     const ys: number[] = [];
     for (const t of faixas) {
-      const row = musicas.getByRole('button', { name: new RegExp(`^(\\d+ )?${t}.*João Teste`) });
+      // v2: Correnteza tem a cópia FLAC do HD e a "(Ao Vivo)"; vale a primeira de cada título
+      const row = musicas.getByRole('button', { name: new RegExp(`^(\\d+ )?${t}.*João Teste`) }).first();
       await expect(row).toBeVisible();
       ys.push((await row.boundingBox())!.y);
     }
@@ -43,9 +45,9 @@ test('buscar "joao teste": filtros Músicas e Álbuns mostram resultados', async
     await filtro.getByRole('button', { name: 'Álbuns' }).click();
     await expect(filtro.getByRole('button', { name: 'Álbuns' })).toHaveAttribute('aria-pressed', 'true');
     await expect(musicas).toHaveCount(0);
-    await expect(albuns.getByRole('link', { name: /Águas de Teste/ })).toBeVisible();
+    await expect(albuns.getByRole('link', { name: /^Águas de Teste João/ })).toBeVisible();
     await expectNoHorizontalScroll(page, 'busca por artista (Álbuns)');
-    await albuns.getByRole('link', { name: /Águas de Teste/ }).click();
+    await albuns.getByRole('link', { name: /^Águas de Teste João/ }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Águas de Teste' })).toBeVisible();
   });
 
@@ -56,7 +58,8 @@ test('buscar "joao teste": filtros Músicas e Álbuns mostram resultados', async
     await filtro.getByRole('button', { name: 'Músicas' }).click();
     // a faixa "Djanira" (Banda Silêncio, casa pelo título) vem antes das da Djanira Sintética (casam pelo artista)
     const titulo = musicas.getByRole('button', { name: /^(\d+ )?Djanira.*Banda Silêncio/ });
-    const artista = musicas.getByRole('button', { name: /^(\d+ )?Onda Longa.*Djanira Sintética/ });
+    // v2: há duas "Onda Longa" (uma com "; Banda Silêncio" no artista); vale a primeira
+    const artista = musicas.getByRole('button', { name: /^(\d+ )?Onda Longa.*Djanira Sintética/ }).first();
     await expect(titulo).toBeVisible();
     await expect(artista).toBeVisible();
     expect((await titulo.boundingBox())!.y, 'título antes de artista').toBeLessThan((await artista.boundingBox())!.y);

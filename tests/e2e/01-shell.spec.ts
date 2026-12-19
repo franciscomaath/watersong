@@ -2,10 +2,40 @@
 // Roda nos projetos e2e-desktop (1366px) e e2e-mobile (390px).
 import { expect, test } from '@playwright/test';
 import { env } from '../support/env';
-import { expectAccessibleControls, expectNoHorizontalScroll, isMobile, loginUi } from './helpers';
+import { expectAccessibleControls, expectNoHorizontalScroll, homeLink, isMobile, loginUi, selectProfileUi } from './helpers';
+
+test('v2 no PC: "Quem está ouvindo?" lista os 2 perfis e entra sem senha', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Quem está ouvindo?' })).toBeVisible();
+  for (const u of env.users) await expect(page.getByRole('button', { name: u.displayName })).toBeVisible();
+  await expect(page.getByLabel('Senha')).toHaveCount(0);
+  await expectNoHorizontalScroll(page, 'seletor de perfil');
+  await selectProfileUi(page, 1);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(env.users[1].displayName);
+  await expect(page.getByRole('link', { name: 'Configurações' }).first()).toBeVisible();
+});
+
+test('v2 pelo Tailscale (critério 5, parte web): só senha, sem seletor e sem Configurações', async ({ browser }, info) => {
+  const ctx = await browser.newContext({ ...info.project.use, extraHTTPHeaders: { 'Tailscale-User-Login': 'qa@exemplo.test' } });
+  const page = await ctx.newPage();
+  await page.goto('/');
+  await expect(page.getByLabel('Usuário')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Quem está ouvindo?' })).toHaveCount(0);
+  await page.getByLabel('Usuário').fill(env.users[0].username);
+  await page.getByLabel('Senha').fill(env.users[0].password);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await expect(homeLink(page)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Configurações' })).toHaveCount(0);
+  await page.goto('/settings'); // a tela manda de volta para o início
+  await expect(page).toHaveURL(/\/$/);
+  await expect(homeLink(page)).toBeVisible();
+  expect((await page.request.get('/api/settings/system')).status()).toBe(403);
+  await ctx.close();
+});
 
 test('login errado mostra erro e não entra', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Entrar com usuário e senha' }).click();
   await page.getByLabel('Usuário').fill(env.users[0].username);
   await page.getByLabel('Senha').fill('senha-errada-de-proposito');
   await page.getByRole('button', { name: 'Entrar' }).click();
@@ -80,12 +110,12 @@ test('tema claro: troca na hora e continua depois de recarregar', async ({ page 
   await expect(html).not.toHaveAttribute('data-theme', 'light');
 });
 
-test('sair volta para o login e a sessão acaba', async ({ page }) => {
+test('sair volta para o seletor de perfil e a sessão acaba', async ({ page }) => {
   await loginUi(page, 0);
   await page.getByRole('button', { name: 'Sair' }).click();
-  await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Quem está ouvindo?' })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Quem está ouvindo?' })).toBeVisible();
   const me = await page.request.get('/api/me');
   expect(me.status()).toBe(401);
 });

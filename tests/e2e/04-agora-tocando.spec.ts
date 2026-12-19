@@ -13,7 +13,7 @@ test('Agora tocando: fundo inert, controles, Fila e volta', async ({ page }, inf
   test.setTimeout(90_000);
   const index: 0 | 1 = info.project.name === 'e2e-mobile' ? 1 : 0;
   const api = await loginAs(index);
-  const correnteza: Track = await trackByTitle(api, 'Correnteza');
+  const correnteza: Track = await trackByTitle(api, 'Correnteza', { format: 'mp3' });
   const mare: Track = await trackByTitle(api, 'Maré Alta');
   const ondas: Track = await trackByTitle(api, 'Ressaca'); // álbum "100% Ondas", da Djanira
   await api.dispose();
