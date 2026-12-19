@@ -3,7 +3,7 @@
 - **Responsável:** Dev Back (contrato §1 "400 corpo inválido", §3.1, §3.7)
 - **Severidade:** baixa (só no PC, sem efeito de segurança). O pior é o da importação: um `version` errado **consome** a importação única, e a certa depois dá 409.
 - **Lote do defeito:** `main` @ 6281bc0, igual em fc9fee6
-- **Status:** aberto (2026-12-19)
+- **Status:** corrigido e verificado em `main` @ ac8b491 (2026-12-19)
 
 ## Passos
 API do QA (`node scripts/qa-env.mjs up --ref main --no-web`, porta 8081), sessão local do perfil `qa_ana`:
@@ -27,3 +27,6 @@ API do QA (`node scripts/qa-env.mjs up --ref main --no-web`, porta 8081), sessã
 
 ## Sugestão
 Desligar a coerção de escalares no Jackson (`MapperFeature.ALLOW_COERCION_OF_SCALARS` false, ou `@JsonFormat(shape = NUMBER_INT)` nos campos), tipar `userId` como `UUID` e devolver `errors.<campo>` também quando o erro é de leitura do JSON.
+
+## Verificação final (2026-12-19, `main` @ ac8b491)
+select com userId não-UUID ou número → 400; import com `version: "1"` → 400 sem importar; porta `"abc"` e `8090.5` → 400 com `errors.port`. Testes `02-profiles`, `65-import-mvp`, `85-settings-system` passam.

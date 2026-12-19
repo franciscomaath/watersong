@@ -3,7 +3,7 @@
 - **Responsável:** Dev Back (contrato §1 e §3.7/§3.8; tarefa 4)
 - **Severidade:** média (o front segue o contrato: datas e campos errados quebram a tela de Pastas e o assistente)
 - **Lote do defeito:** `main` @ d844874
-- **Status:** parcialmente corrigido em `main` @ 6281bc0; item 1 (lastScanAt) segue aberto em fc9fee6 (2026-12-19)
+- **Status:** corrigido e verificado em `main` @ ac8b491 (2026-12-19)
 
 ## Passos
 API do QA (`qa-env up --ref main --no-web`), logado:
@@ -38,3 +38,6 @@ API do QA (`qa-env up --ref main --no-web`), logado:
 | 4. `installed` no `settings/system` | ✅ resolvido no contrato (campo `installed`) |
 
 Observação para o contrato: em `GET /api/settings/system`, `port` é a porta **em uso** (depois de `PATCH {port: 8091}` vem `port: 8081, restartRequired: true`). O front e72eea4 já conta com isso; vale escrever no §3.7.
+
+## Verificação final (2026-12-19, `main` @ ac8b491)
+`lastScanAt` agora em ISO-8601 UTC (`contract/15-roots-offline.spec.ts:30` passa); itens 2 a 4 seguem ok. A semântica de `port` (porta em uso) entrou no contrato em f747de7.
