@@ -18,7 +18,7 @@
 param(
     [ValidateSet('exe', 'app-image')]
     [string]$Type = 'exe',
-    [string]$AppVersion = '2.0.3',
+    [string]$AppVersion = '2.0.4',
     [switch]$SkipBuild
 )
 

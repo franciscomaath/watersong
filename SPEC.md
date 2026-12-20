@@ -173,17 +173,18 @@ Favoritos, playlists e plays passam a referenciar `track_key`, não o id local d
 
 ### Etapa 1.5: início vivo e tocagem infinita
 Contrato em `docs/api-contract.md` §3.10. Pode correr junto com o fechamento da tarefa 8.
-- [ ] 14. **Back:**
+*(14 a 16 aprovadas pelo QA em main @ 86ddb2a: contrato 477/477, e2e 52/52, jar empacotado 52/52. Biblioteca real: 916 faixas, 94% com gênero, 99% com ano. Ficam no roteiro manual: o destaque trocar de um dia para o outro e o iPhone real.)*
+- [x] 14. **Back:**
   - `GET /api/discover/home` (destaque do dia, gêneros, décadas, "Redescubra"), com semente diária por perfil;
   - `POST /api/radio/next` (próximas faixas parecidas, com filtro opcional de gênero ou década);
   - regra de "pulou" (abaixo) aplicada na rádio;
   - relatório de cobertura das tags `genre` e `year` na biblioteca de teste (só leitura, dados do workspace).
-- [ ] 15. **Front:**
+- [x] 15. **Front:**
   - Início: botão "Tocar tudo no aleatório"; destaque "Comece por aqui" quando não há nada tocado (senão "Álbum do dia"); linhas "Por gênero", "Por década" e "Redescubra"; clicar num gênero ou década inicia a rádio filtrada;
   - player: chave "Continuar com músicas parecidas" (ligada por padrão, salva no aparelho); com 2 faixas ou menos restando, repetir desligado e a chave ligada, busca `radio/next` e acrescenta à fila;
   - fila mostra a seção "Sugestões";
   - mocks MSW das rotas novas.
-- [ ] 16. **QA:** contrato das rotas novas, e2e do início vazio e com histórico, tocagem infinita (fila acaba e continua; chave desligada para; repetir "tudo" tem prioridade) e itens no roteiro manual.
+- [x] 16. **QA:** contrato das rotas novas, e2e do início vazio e com histórico, tocagem infinita (fila acaba e continua; chave desligada para; repetir "tudo" tem prioridade) e itens no roteiro manual.
 
 ### Etapa 2: hub + sincronização
 - [ ] 10. **Back:** `apps/hub`
