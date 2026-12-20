@@ -27,10 +27,16 @@ export async function audioState(page: Page) {
 export const homeLink = (page: Page) => page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Início' });
 
 /**
- * Campo do PIN no seletor remoto. O contrato (§3.1) não fixa o texto da tela; o protótipo ainda não tem a tela.
- * Suposição até o Dev Front entregar: um campo com rótulo que contém "PIN" e o botão "Entrar".
+ * Campo do PIN no seletor remoto (web d473d93): 4 caixas desenhadas sobre um único input com
+ * aria-label "PIN de 4 dígitos". Não há botão "Entrar": o 4º dígito envia sozinho; PIN errado limpa o campo.
  */
-export const pinField = (page: Page) => page.getByLabel(/PIN/i);
+export const pinField = (page: Page) => page.getByLabel('PIN de 4 dígitos');
+
+/** Digita o PIN como no celular (tecla a tecla), o que dispara o envio no 4º dígito. */
+export async function typePin(page: Page, pin: string) {
+  await expect(pinField(page)).toBeEnabled();
+  await pinField(page).pressSequentially(pin);
+}
 
 /**
  * Entra tocando no perfil em "Quem está ouvindo?". No próprio PC nunca pede PIN (nem senha: o login por senha saiu).
@@ -41,10 +47,7 @@ export async function selectProfileUi(page: Page, index: 0 | 1 = 0, opts: { remo
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Quem está ouvindo?' })).toBeVisible();
   await page.getByRole('button', { name: u.displayName }).click();
-  if (opts.remote && u.pin) {
-    await pinField(page).fill(u.pin);
-    await page.getByRole('button', { name: 'Entrar' }).click();
-  }
+  if (opts.remote && u.pin) await typePin(page, u.pin);
   await expect(homeLink(page)).toBeVisible();
 }
 

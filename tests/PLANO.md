@@ -2,7 +2,20 @@
 
 ## v2, etapa 1: critérios de pronto
 
-Última rodada: **19/12/2026**, `main @ ac8b491` (correções dos BUG-012 a 016) mesclada em `test/qa`, API v2 (SQLite) 8081 + Vite 5174, dados novos (`qa-env up --ref main`).
+Última rodada: **20/12/2026**, `main @ caba493` (PIN na API e na tela d473d93, BUG-020, ícone, instalador 2.0.3) mesclada em `test/qa`. Logs em `tests/.work/v2-cab-*.txt`.
+- Contrato, com dados novos: **452 passaram, 0 falharam** → `v2-cab-contract.txt`. Um desses é o caso do BUG-021, que conta como "passou" porque está marcado como falha esperada (`test.fail`).
+- e2e com Vite, em 1366px e 390px: **38 passaram, 0 falharam** → `v2-cab-e2e.txt`. São 6 casos novos de PIN:
+  - no PC, sem PIN;
+  - pelo Tailscale: sem PIN, PIN errado/certo, "Trocar de perfil" e bloqueio com o aviso "Muitas tentativas";
+  - Configurações → Perfis: definir, trocar e tirar PIN.
+- Tabela da track_key: **75 casos, 75 iguais** → `v2-cab-crosscheck.txt`.
+- Jar empacotado (`--packaged`): checagem da tela **12/12 OK**, com o manifest `application/manifest+json` (BUG-017 verificado) → `v2-cab-jar-up.txt`. e2e contra a tela do jar: **38 passaram, 0 falharam** → `v2-cab-jar-e2e.txt`.
+- Instalador para o roteiro manual: `watersong\dist\exe\Watersong-2.0.3.exe` (79.857.664 bytes, segundo o TL).
+- Ajustes de teste nesta rodada:
+  - a tela do PIN usa 4 caixas sobre um campo "PIN de 4 dígitos", que envia sozinho no 4º dígito (helper `typePin`);
+  - `contract/65` pula "o que entrou" quando a importação não rodou na mesma rodada. Rodar o contrato duas vezes no mesmo banco dava falso ❌, porque outras suítes apagam os favoritos importados.
+
+Rodada de 19/12 (`ac8b491`):
 - Contrato: **426 passaram, 0 falharam** → `tests/.work/v2-ac8-contract.txt`.
 - Importação do MVP com dados novos (`contract/65`, `90`, `99`): **39 passaram**, contagem exata de 3 favoritos → `v2-ac8-import-novo.txt`. Na suíte completa, um favorito apagado antes (lápide de sync) não volta a ser importado; o teste `65` aceita isso (última escrita vence).
 - e2e (Chromium do cache do workspace, 1366px e 390px): **32 passaram, 0 falharam** → `v2-ac8-e2e.txt`.
@@ -34,7 +47,7 @@ Decisão do Francisco (§3.1): a senha saiu. Cada perfil tem um **PIN opcional d
 - Rota nova `PUT /api/settings/profiles/{id}/pin` (só no PC): 204, 400 fora de 4 dígitos, 404, e zera o bloqueio.
 - Setup aceita `pin` (null ou 4 dígitos). Seeds `WATERSONG_USERS_{n}_PIN`.
 
-Testes já preparados em `test/qa`, contra o contrato. A API e a tela ainda não têm o PIN: os testes só foram listados (`npx playwright test --list`, 484 testes, sem erro de sintaxe). Vão rodar quando o TL avisar que as branches do Dev Back e do Dev Front entraram na `main`.
+Testes (rodados em caba493, todos ✅ menos o BUG-021):
 - `support/`: o login por senha saiu. `loginAs` usa o seletor e manda o PIN só no remoto. Helpers novos: `setPin`, `listProfiles`, `profileId`. `.env.qa` gera `WS_PIN0` (Ana com PIN; Bia sem).
 - `contract/00-auth`: `/api/auth/login` não abre mais sessão. `select` devolve 200 com cookie de 30 dias e sem segredo no corpo. PIN errado (remoto) → 401. Troca o id da sessão.
 - `contract/02-profiles` (reescrito):
@@ -44,12 +57,13 @@ Testes já preparados em `test/qa`, contra o contrato. A API e a tela ainda não
   - **bloqueio**: 5 erros → 429 com `Retry-After` entre 241 e 300, mesmo com outro cabeçalho; o PC e a Bia continuam entrando; o acerto zera; `PUT pin` zera;
   - **`PUT pin`**: definir, trocar e tirar; inválidos → 400 `errors.pin`; 404; sem sessão 401; remoto 403.
 - `contract/01-local-only`: o seletor saiu da lista de rotas só locais; `PUT …/pin` entrou. A sessão remota agora é aberta pelo seletor com PIN.
-- `contract/90-setup`: perfis com `pin`, validação do PIN, e no fim o acesso remoto com e sem PIN.
+- `contract/90-setup`: perfis com `pin`, validação do PIN, e no fim o acesso remoto com e sem PIN. O `pin` numérico (`1234` sem aspas) é aceito pelo setup (BUG-021).
 - `e2e/01-shell`:
   - no PC, o perfil com PIN entra sem campo de PIN;
   - pelo Tailscale, aparece o seletor, a Bia entra direto e não há Configurações;
-  - a Ana pede o PIN: errado → alerta "PIN incorreto", certo → entra.
-  - O campo é achado por `getByLabel(/PIN/i)` (a confirmar com a tela do Dev Front).
+  - a Ana pede o PIN: o campo "PIN de 4 dígitos" já vem com foco e teclado numérico; errado → "PIN incorreto" e campo limpo; certo → entra;
+  - 5 erros → "Muitas tentativas. Tente de novo em 5 min." e campo travado; no PC a Ana continua entrando;
+  - Configurações → Perfis: definir (recusa 2 dígitos), trocar e tirar o PIN da Bia, conferindo pela API.
 - `manual/instalacao-windows.md` refeito para o PC de verdade (Área Restrita agora opcional):
   - atualizar 2.0.x sem desinstalar (BUG-019);
   - ícone no Iniciar, no atalho e em Aplicativos;
@@ -58,28 +72,30 @@ Testes já preparados em `test/qa`, contra o contrato. A API e a tela ainda não
 
 | # | Critério (SPEC etapa 1) | Automático | Teste | Status |
 |---|---|---|---|---|
-| 1 | Instala pelo .exe num Windows limpo sem Docker/Java, janela própria, assistente | não (o QA não executa o .exe) | `manual/instalacao-windows.md` A–D (PC) e F (Área Restrita, opcional) | ⚠️ manual (2.0.2 instalada pelo Francisco, a tela abre; BUG-020 aberto) |
+| 1 | Instala pelo .exe num Windows limpo sem Docker/Java, janela própria, assistente | não (o QA não executa o .exe) | `manual/instalacao-windows.md` A–D (PC) e F (Área Restrita, opcional) | ⚠️ manual (2.0.2 instalada pelo Francisco e a tela abre; a 2.0.3 traz a correção do BUG-020 e o ícone, a conferir pelo roteiro) |
 | 2 | Duas pastas lidas; desconectar uma esconde as faixas; reconectar sem reler tudo | API e tela | `contract/15-roots-offline`, `e2e/07-offline` | ✅ |
 | 3 | Busca `joao` → João, `coreteza` → Correnteza | API e tela | `contract/30-search`, `e2e/02-fluxo`, `e2e/05-busca-artista` | ✅ |
 | 4 | Favorito de faixa removida fica como "não está neste aparelho" | API e tela | `contract/15-roots-offline`, `e2e/07-offline` | ✅ |
-| 5 | Pelo Tailscale (iPhone), sem Configurações e `/api/settings/**` → 403 | API (cabeçalhos de proxy e Tailscale) e tela com `Tailscale-User-Login` | `contract/01-local-only`, `contract/02-profiles`, `e2e/01-shell` | ✅ em ac8b491 · ⏳ casos de PIN aguardando a entrega · ⚠️ iPhone real (`manual` G) |
+| 5 | Pelo Tailscale (iPhone), sem Configurações e `/api/settings/**` → 403 | API (cabeçalhos de proxy e Tailscale) e tela com `Tailscale-User-Login` | `contract/01-local-only`, `contract/02-profiles`, `e2e/01-shell` | ✅ em caba493, com o PIN · ⚠️ iPhone real (`manual` G) |
 | 6 | Abrir duas vezes não cria duas instâncias; "Abrir com o Windows" liga e desliga | só a API de autostart | `contract/85-settings-system`, `manual` A e E | ⚠️ manual |
-| 7 | Critérios do MVP (player, stream, perfis) | API e tela | todo o contrato e o e2e, também contra a tela do jar | ✅ com Vite em ac8b491 · ⏳ BUG-017 corrigido na `main`, a verificar na próxima regressão |
+| 7 | Critérios do MVP (player, stream, perfis) | API e tela | todo o contrato e o e2e, também contra a tela do jar | ✅ em caba493, com Vite e com a tela do jar |
 
 Bugs v2:
 - Corrigidos e verificados: BUG-010, 011, 012, 014, 015 e 016.
 - BUG-013 (menu da bandeja): corrigido no código; falta conferir na tela, no passo 20 do roteiro manual.
-- BUG-017 (manifest do PWA com tipo errado no jar, Dev Back): corrigido na `main` em ef8f47b; o QA verifica na próxima regressão com `--packaged`.
+- BUG-017 (manifest do PWA com tipo errado no jar, Dev Back): ✅ corrigido em ef8f47b e verificado em caba493 (`check-front` 12/12; e2e do jar 38/38).
+- **Aberto:** [BUG-021](bugs/BUG-021-setup-aceita-pin-numerico.md). O setup aceita `pin` como número JSON, e o `PUT …/pin` recusa. Dev Back, severidade baixa; a tela não chega nisso.
 - Relatados pelo Francisco na 2.0.x e acompanhados pelo TL:
   - BUG-018 (bandeja sem tela): corrigido na `main`.
   - BUG-019 (a versão antiga não fechava na atualização): corrigido na `main`; conferir no passo 4 do roteiro.
-  - BUG-020 (seletor de pasta abre atrás da janela): aberto com o Dev Back; conferir nos passos 12 e 31.
+  - BUG-020 (seletor de pasta abre atrás da janela): corrigido na `main` (caba493, instalador 2.0.3). Só dá para conferir com o app instalado: passos 12 e 31.
   - Sem ícone no Iniciar: corrigido em fbd7e81; conferir nos passos 8 a 11.
 
-**Próxima regressão completa:** só quando o TL avisar que as branches do Dev Back e do Dev Front estão na `main`. Ela inclui:
+A regressão completa inclui:
 - contrato, e2e e track_key;
-- os testes de PIN;
 - o jar empacotado (`--packaged`, `check-front` e o e2e contra a tela do jar).
+
+Rode o contrato sempre com dados novos (`qa-env up`).
 
 Pendente para o Francisco (`manual/instalacao-windows.md`):
 - critério 1;

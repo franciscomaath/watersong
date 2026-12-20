@@ -71,9 +71,12 @@ for (const [label, data, key] of [
   ['PIN com 5 dígitos', { ...good, profiles: [{ ...good.profiles[0], pin: '12345' }] }, 'profiles[0].pin'],
   ['PIN com letra', { ...good, profiles: [good.profiles[0], { ...good.profiles[1], pin: '12a4' }] }, 'profiles[1].pin'],
   ['PIN vazio', { ...good, profiles: [{ ...good.profiles[0], pin: '' }] }, 'profiles[0].pin'],
-  ['PIN número', { ...good, profiles: [{ ...good.profiles[0], pin: 1234 }] }, 'profiles[0].pin'],
+  // sem pastas de propósito: se a API aceitar o número (BUG-021), o setup não conclui e os testes seguintes rodam
+  ['PIN número (BUG-021)', { roots: [], profiles: [{ ...good.profiles[0], pin: 1234 }] }, 'profiles[0].pin'],
 ] as const) {
   test(`POST /api/setup ${label} → 400 com errors["${key}"]; nada é criado`, async () => {
+    // falha esperada enquanto o BUG-021 estiver aberto; quando corrigirem, o Playwright avisa ("passou sem esperar") e esta linha sai
+    test.fail(label.includes('BUG-021'), 'BUG-021: setup aceita pin numérico (o PUT …/pin recusa)');
     const res = await ctx.post('/api/setup', { data });
     expect(res.status(), await res.text()).toBe(400);
     const body = await res.json();
