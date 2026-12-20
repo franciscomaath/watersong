@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 /** Normalização de gênero e década do contrato §3.10. */
 final class Tags {
 
-    private static final Pattern SPLIT = Pattern.compile("[;/,]");
+    private static final Pattern SPLIT = Pattern.compile("[;,]");
     /** Parte só com números, parênteses ou espaços (código ID3 como "(17)"). */
     private static final Pattern CODE = Pattern.compile("[\\d\\s()\\[\\]]*");
 

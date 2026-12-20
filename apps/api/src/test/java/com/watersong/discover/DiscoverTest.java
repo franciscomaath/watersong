@@ -115,7 +115,7 @@ class DiscoverTest {
                 + "VALUES (1, 'X:/fake', 'x:/fake', 'Fake', 1, 'online')");
         tracks("Alfa", "A1", 1985, true, 6, "Rock", null);
         tracks("Alfa", "A2", 1987, false, 6, "rock; Pop", null);
-        tracks("Beta", "B1", 1995, true, 12, "Róck/(17)", 1993);
+        tracks("Beta", "B1", 1995, true, 12, "Róck;(17)", 1993);
         tracks("Gama", "G1", 2005, false, 11, "MPB", null);
         tracks("Zeta", "Z1", 1999, true, 10, "Rock", 1999);
         tracks("Eps", "E1", 1985, false, 10, "Pop", null);
@@ -325,14 +325,30 @@ class DiscoverTest {
     void radioKeepsSeedArtistToThirtyPercent() throws Exception {
         long alfa = jdbc.queryForObject("SELECT id FROM artists WHERE name = 'Alfa'", Long.class);
         for (int i = 0; i < 40; i++) {
-            List<Map<String, Object>> tracks = next("{\"seedTrackKeys\":[\"key-A1 1\"],\"limit\":20}");
+            List<Map<String, Object>> tracks = next("{\"seedTrackKeys\":[\"key-A1 1\"],\"limit\":12}");
             long fromSeedArtist = tracks.stream().filter(t -> artistId(t) == alfa).count();
-            assertThat(fromSeedArtist).isLessThanOrEqualTo(6);
+            assertThat(fromSeedArtist).isLessThanOrEqualTo(3);
         }
         // com limit 10: no máximo 3
         for (int i = 0; i < 20; i++) {
             long n = next("{\"seedTrackKeys\":[\"key-A1 1\"],\"limit\":10}").stream().filter(t -> artistId(t) == alfa).count();
             assertThat(n).isLessThanOrEqualTo(3);
+        }
+    }
+
+    @Test
+    void radioTakesAtMostThreeTracksFromAnyOtherArtist() throws Exception {
+        long gama = jdbc.queryForObject("SELECT id FROM artists WHERE name = 'Gama'", Long.class);
+        for (int i = 0; i < 40; i++) {
+            for (String body : new String[] {"{\"limit\":15}", "{\"seedTrackKeys\":[\"key-G1 1\"],\"limit\":15}"}) {
+                Map<Long, Long> perArtist = next(body).stream()
+                        .collect(java.util.stream.Collectors.groupingBy(DiscoverTest::artistId, java.util.stream.Collectors.counting()));
+                perArtist.forEach((artist, n) -> {
+                    if (artist != gama || !body.contains("seed")) {
+                        assertThat(n).isLessThanOrEqualTo(3L);
+                    }
+                });
+            }
         }
     }
 
@@ -391,7 +407,7 @@ class DiscoverTest {
         for (int i = 1; i <= 6; i++) {
             jdbc.update("INSERT INTO favorites (id, user_id, track_key, title, artist_name, created_at, updated_at, "
                     + "deleted, device_id, dirty) VALUES (?, ?, ?, 't', 'a', 1, 1, 0, 'd', 0)",
-                    UUID.randomUUID().toString(), anaId, "key-A1 " + i);
+                    UUID.randomUUID().toString(), anaId, (i <= 3 ? "key-A1 " : "key-Z1 ") + (i <= 3 ? i : i - 3));
         }
         int favorites = 0;
         int total = 0;
