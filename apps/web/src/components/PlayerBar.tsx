@@ -5,6 +5,7 @@ import { Icon } from './Icons'
 import { ProgressBar, Range, TransportControls } from './PlayerControls'
 import { useGo } from './useGo'
 import { FavButton } from './TrackRow'
+import { AutoContinueButton } from './AutoContinue'
 
 /** Barra do player fixa no desktop (≥ 900px). */
 export function PlayerBar({ inert }: { inert?: boolean }) {
@@ -44,6 +45,7 @@ export function PlayerBar({ inert }: { inert?: boolean }) {
         {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
       </div>
       <div className="flex items-center justify-end gap-1">
+        <AutoContinueButton />
         <button type="button" aria-label="Fila" aria-pressed={queueOpen} className={`ib ${queueOpen ? 'act' : ''}`} onClick={() => setQueueOpen(!queueOpen)}><Icon name="queue" /></button>
         <span className="ib pointer-events-none" aria-hidden="true"><Icon name="vol" /></span>
         <Range label="Volume" className="max-w-[110px]" value={volume} max={1} step={0.01} onChange={setVolume} />

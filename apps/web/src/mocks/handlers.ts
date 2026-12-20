@@ -72,7 +72,8 @@ const albums: (AlbumRef & { artist: ArtistRef; year: number })[] = [
 ]
 /** trackKey de mock: 40 hex determinísticos (não é o SHA-1 real). */
 const keyOf = (n: number) => n.toString(16).padStart(40, 'a')
-const titles = ['Açaí', 'Correnteza', 'Fato Consumado', 'Ainda é Cedo', 'Beija Flor', 'Segue o Seco']
+const titles = ['Açaí', 'Correnteza', 'Fato Consumado', 'Ainda é Cedo', 'Beija Flor', 'Segue o Seco', 'Oceano', 'Flor de Lis', 'Velha Infância', 'Água de Beber', 'Eu Sei', 'Dona Cila']
+const genresOf = ['MPB', 'MPB', 'Samba']
 const tracks: TrackDto[] = titles.map((title, i) => {
   const album = albums[i % 2]!
   const lossless = i % 2 === 0
@@ -85,7 +86,7 @@ const tracks: TrackDto[] = titles.map((title, i) => {
     trackNo: Math.floor(i / 2) + 1,
     discNo: 1,
     durationMs: 20_000 + i * 3000, // curtas, para testar o fim da faixa
-    genre: 'MPB',
+    genre: genresOf[i % 3]!,
     year: album.year,
     format: lossless ? 'flac' : 'mp3',
     bitrate: lossless ? 1010 : 320,
@@ -113,7 +114,8 @@ const favs: MockFav[] = [{ id: uuid(), addedAt: new Date().toISOString(), key: g
 const markFavorites = () => tracks.forEach((t) => (t.favorite = favs.some((f) => f.key === t.trackKey)))
 markFavorites()
 
-const recent: RecentPlayDto[] = [
+/** `mock-history=0` simula um perfil novo, sem nada ouvido. */
+const recent: RecentPlayDto[] = localStorage.getItem('mock-history') === '0' ? [] : [
   { ...resolve(ghostKey, ghost), playedAt: new Date(Date.now() - 3600_000).toISOString(), source: 'playlist' },
 ]
 
@@ -297,6 +299,32 @@ const settingsHandlers = [
 const catalogHandlers = [
   http.get('/api/library/scan/status', guard(() => HttpResponse.json(scanStatus()))),
   http.post('/api/library/scan', guard(() => { startScan(null); return HttpResponse.json(scanStatus(), { status: 202 }) })),
+  http.get('/api/discover/home', guard(() => {
+    if (albums.length === 0 || localStorage.getItem('mock-library') === 'empty') {
+      return HttpResponse.json({ date: new Date().toISOString().slice(0, 10), featured: null, genres: [], decades: [], rediscover: [] })
+    }
+    const sum = albums.map((a) => albumSummary(a.id))
+    const genres = [...new Set(tracks.map((t) => t.genre!))].map((name) => {
+      const ts = tracks.filter((t) => t.genre === name)
+      return { name, trackCount: ts.length, albums: [...new Set(ts.map((t) => t.album.id))].map((id) => albumSummary(id)) }
+    })
+    const decades = localStorage.getItem('mock-nodecades') === '1' ? [] : [...new Set(tracks.map((t) => Math.floor(t.year! / 10) * 10))].sort().map((decade) => {
+      const ts = tracks.filter((t) => Math.floor(t.year! / 10) * 10 === decade)
+      return { decade, trackCount: ts.length, albums: [...new Set(ts.map((t) => t.album.id))].map((id) => albumSummary(id)) }
+    })
+    return HttpResponse.json({ date: new Date().toISOString().slice(0, 10), featured: sum[0], genres, decades, rediscover: [...sum].reverse() })
+  })),
+  http.post('/api/radio/next', guard(async ({ request }) => {
+    const b = (await request.json()) as { seedTrackKeys: string[]; excludeTrackKeys: string[]; genre: string | null; decade: number | null; limit: number }
+    ;(globalThis as { __radio?: unknown[] }).__radio = [...((globalThis as { __radio?: unknown[] }).__radio ?? []), b]
+    if (localStorage.getItem('mock-radio-fail') === '1') return HttpResponse.json({ status: 500 }, { status: 500 })
+    const bad = b.seedTrackKeys.length > 5 || b.excludeTrackKeys.length > 500 || b.limit < 1 || b.limit > 50 || (b.decade != null && b.decade % 10 !== 0)
+    if (bad) return HttpResponse.json({ status: 400, title: 'Bad Request' }, { status: 400 })
+    const ex = new Set(b.excludeTrackKeys)
+    const pool = tracks.filter((t) => !ex.has(t.trackKey) && (!b.genre || t.genre === b.genre) && (b.decade == null || Math.floor(t.year! / 10) * 10 === b.decade))
+    const shuffled = [...pool].sort(() => Math.random() - 0.5)
+    return HttpResponse.json(shuffled.slice(0, b.limit))
+  })),
   http.get('/api/albums', guard(() => HttpResponse.json(page(albums.map((a) => albumSummary(a.id)))))),
   http.get('/api/albums/:id', guard(({ params }) => {
     const id = Number(params.id)

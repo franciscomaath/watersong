@@ -159,3 +159,21 @@ export type MvpImportResultDto = {
   imported: { favorites: number; playlists: number; playlistItems: number; plays: number }
   skippedUsers: string[]
 }
+
+/** GET /api/discover/home (contrato §3.10). */
+export type DiscoverHomeDto = {
+  date: string
+  featured: AlbumSummaryDto | null
+  genres: { name: string; trackCount: number; albums: AlbumSummaryDto[] }[]
+  decades: { decade: number; trackCount: number; albums: AlbumSummaryDto[] }[]
+  rediscover: AlbumSummaryDto[]
+}
+
+/** POST /api/radio/next. */
+export type RadioRequest = {
+  seedTrackKeys: string[]
+  excludeTrackKeys: string[]
+  genre: string | null
+  decade: number | null
+  limit: number
+}

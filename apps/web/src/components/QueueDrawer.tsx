@@ -3,6 +3,7 @@ import { useUi } from '../lib/ui'
 import { currentTrack, usePlayer } from '../player/store'
 import { Cover } from './Cover'
 import { Icon } from './Icons'
+import { AutoContinueSwitch } from './AutoContinue'
 
 /** Fila de reprodução como gaveta lateral (desktop) / folha inferior (celular). */
 export function QueueDrawer() {
@@ -13,6 +14,7 @@ export function QueueDrawer() {
   const orderPos = usePlayer((s) => s.orderPos)
   const track = usePlayer(currentTrack)
   const jumpTo = usePlayer((s) => s.jumpTo)
+  const fromRadio = usePlayer((s) => s.fromRadio)
 
   useEffect(() => {
     if (!open) return
@@ -21,7 +23,9 @@ export function QueueDrawer() {
     return () => removeEventListener('keydown', onKey)
   }, [open, setOpen])
 
-  const upcoming = order.slice(orderPos + 1).map((i) => ({ i, t: queue[i] })).filter((x) => x.t)
+  const all = order.slice(orderPos + 1).map((i, k) => ({ i, k, t: queue[i] })).filter((x) => x.t)
+  const upcoming = all.filter((x) => !fromRadio[x.i])
+  const suggestions = all.filter((x) => fromRadio[x.i])
 
   return (
     <aside
@@ -34,6 +38,7 @@ export function QueueDrawer() {
         <h2 className="text-lg font-extrabold">Fila</h2>
         <button type="button" aria-label="Fechar fila" className="ib" onClick={() => setOpen(false)}><Icon name="x" /></button>
       </div>
+      <div className="px-2 pt-1"><AutoContinueSwitch  /></div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         {track ? (
           <>
@@ -41,7 +46,13 @@ export function QueueDrawer() {
             <Item t={track} on />
             <h3 className="px-2 pb-1 pt-3 text-xs font-bold uppercase tracking-wider text-muted">A seguir</h3>
             {upcoming.length === 0 && <p className="px-2 text-sm text-muted">Nenhuma faixa a seguir.</p>}
-            {upcoming.map(({ i, t }, k) => <Item key={`${i}-${k}`} t={t!} onClick={() => jumpTo(orderPos + 1 + k)} />)}
+            {upcoming.map(({ i, k, t }) => <Item key={`${i}-${k}`} t={t!} onClick={() => jumpTo(orderPos + 1 + k)} />)}
+            {suggestions.length > 0 && (
+              <>
+                <h3 className="px-2 pb-1 pt-3 text-xs font-bold uppercase tracking-wider text-muted">Sugestões</h3>
+                {suggestions.map(({ i, k, t }) => <Item key={`${i}-${k}`} t={t!} onClick={() => jumpTo(orderPos + 1 + k)} />)}
+              </>
+            )}
           </>
         ) : (
           <p className="p-4 text-muted">A fila está vazia.</p>

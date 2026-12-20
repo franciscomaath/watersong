@@ -10,6 +10,7 @@ import { Icon } from '../components/Icons'
 import { ProgressBar, Range, TransportControls } from '../components/PlayerControls'
 import { TLink } from '../components/TLink'
 import { useGo } from '../components/useGo'
+import { AutoContinueSwitch } from '../components/AutoContinue'
 import { AddToPlaylistButton, FavButton } from '../components/TrackRow'
 
 /** Agora tocando em tela cheia. Fundo vivo com paleta fixa dos tokens (sem ler pixels da capa). */
@@ -20,6 +21,7 @@ export default function NowPlaying() {
   const order = usePlayer((s) => s.order)
   const orderPos = usePlayer((s) => s.orderPos)
   const jumpTo = usePlayer((s) => s.jumpTo)
+  const fromRadio = usePlayer((s) => s.fromRadio)
   const volume = usePlayer((s) => s.volume)
   const setVolume = usePlayer((s) => s.setVolume)
   const setQueueOpen = useUi((s) => s.setQueueOpen)
@@ -65,9 +67,10 @@ export default function NowPlaying() {
               </div>
               <TransportControls big />
               <div className="flex items-center gap-2 text-white/80"><Icon name="vol" /><Range label="Volume" className="max-w-[200px]" value={volume} max={1} step={0.01} onChange={setVolume} /></div>
+              <AutoContinueSwitch className="text-white hover:!bg-white/10" />
               {upcoming.length > 0 && (
                 <section aria-labelledby="np-next">
-                  <h2 id="np-next" className="mb-1 text-xs font-bold uppercase tracking-wider text-white/70">A seguir</h2>
+                  <h2 id="np-next" className="mb-1 text-xs font-bold uppercase tracking-wider text-white/70">A seguir{upcoming.some((t) => fromRadio[queue.indexOf(t!)]) ? ' · inclui sugestões' : ''}</h2>
                   {upcoming.map((t, k) => (
                     <button key={`${t!.id}-${k}`} type="button" onClick={() => jumpTo(orderPos + 1 + k)} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-2 text-left hover:bg-white/10">
                       <Cover coverUrl={t!.coverUrl} size={96} className="h-10 w-10 rounded-md" />

@@ -2,7 +2,7 @@ import { checkSession } from '../api/queries'
 import { audio } from './audio'
 import { setupMediaSession } from './mediaSession'
 import { beginPlay, finishPlay, finishPlayBeacon, pauseTick, resumeTick } from './plays'
-import { currentTrack, usePlayer } from './store'
+import { currentSource, currentTrack, usePlayer } from './store'
 
 let started = false
 
@@ -22,7 +22,7 @@ export function startPlayerEngine() {
     if (track?.id !== lastTrackId) {
       finishPlay()
       lastTrackId = track?.id ?? null
-      if (track) beginPlay(track, s.source)
+      if (track) beginPlay(track, currentSource(s))
     }
   })
 
@@ -43,7 +43,7 @@ export function startPlayerEngine() {
     finishPlay()
     const track = currentTrack(get())
     if (repeat === 'one' && track) {
-      beginPlay(track, get().source)
+      beginPlay(track, currentSource(get()))
       audio.currentTime = 0
       void audio.play()
     } else if (orderPos + 1 < order.length || repeat === 'all') {
