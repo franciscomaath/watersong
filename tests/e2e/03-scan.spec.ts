@@ -2,14 +2,14 @@
 import { expect, test } from '@playwright/test';
 import { anon, loginAs, scanStatus } from '../support/api';
 import { manifest } from '../support/env';
-import { expectAccessibleControls, expectNoHorizontalScroll, loginUi } from './helpers';
+import { expectAccessibleControls, expectNoHorizontalScroll, selectProfileUi } from './helpers';
 
 test('Biblioteca: Ler biblioteca → resumo, catálogo igual', async ({ page }, info) => {
   const index: 0 | 1 = info.project.name === 'e2e-mobile' ? 1 : 0;
   const api = await loginAs(index);
   const before = (await scanStatus(api)).finishedAt;
 
-  await loginUi(page, index);
+  await selectProfileUi(page, index);
   await page.goto('/library');
   const button = page.getByRole('button', { name: 'Ler biblioteca' });
   await expect(button).toBeVisible();

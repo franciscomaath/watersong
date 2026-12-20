@@ -2,28 +2,35 @@
 // Roda nos projetos e2e-desktop (1366px) e e2e-mobile (390px).
 import { expect, test } from '@playwright/test';
 import { env } from '../support/env';
-import { expectAccessibleControls, expectNoHorizontalScroll, homeLink, isMobile, loginUi, selectProfileUi } from './helpers';
+import { anon, listProfiles, loginAs, profileId, setPin } from '../support/api';
+import { expectAccessibleControls, expectNoHorizontalScroll, homeLink, isMobile, pinField, selectProfileUi, typePin } from './helpers';
 
-test('v2 no PC: "Quem está ouvindo?" lista os 2 perfis e entra sem senha', async ({ page }) => {
+// Contrato §3.1 (2026-12-20): sem senha. Seletor local e remoto; PIN opcional de 4 dígitos pedido só no remoto.
+// Ana (users[0]) tem PIN, Bia (users[1]) não.
+const TAILSCALE = { 'Tailscale-User-Login': 'qa@exemplo.test' };
+
+test('v2 no PC: "Quem está ouvindo?" lista os 2 perfis; nem o perfil com PIN pede PIN', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Quem está ouvindo?' })).toBeVisible();
   for (const u of env.users) await expect(page.getByRole('button', { name: u.displayName })).toBeVisible();
-  await expect(page.getByLabel('Senha')).toHaveCount(0);
+  await expect(page.getByLabel(/senha/i)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /usuário e senha/i })).toHaveCount(0);
   await expectNoHorizontalScroll(page, 'seletor de perfil');
-  await selectProfileUi(page, 1);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(env.users[1].displayName);
+  await page.getByRole('button', { name: env.users[0].displayName }).click(); // Ana tem PIN
+  await expect(homeLink(page)).toBeVisible();
+  await expect(pinField(page)).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(env.users[0].displayName);
   await expect(page.getByRole('link', { name: 'Configurações' }).first()).toBeVisible();
 });
 
-test('v2 pelo Tailscale (critério 5, parte web): só senha, sem seletor e sem Configurações', async ({ browser }, info) => {
-  const ctx = await browser.newContext({ ...info.project.use, extraHTTPHeaders: { 'Tailscale-User-Login': 'qa@exemplo.test' } });
+test('v2 pelo Tailscale (critério 5, parte web): seletor, perfil sem PIN entra direto, sem Configurações', async ({ browser }, info) => {
+  const ctx = await browser.newContext({ ...info.project.use, extraHTTPHeaders: TAILSCALE });
   const page = await ctx.newPage();
   await page.goto('/');
-  await expect(page.getByLabel('Usuário')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Quem está ouvindo?' })).toHaveCount(0);
-  await page.getByLabel('Usuário').fill(env.users[0].username);
-  await page.getByLabel('Senha').fill(env.users[0].password);
-  await page.getByRole('button', { name: 'Entrar' }).click();
+  await expect(page.getByRole('heading', { name: 'Quem está ouvindo?' })).toBeVisible();
+  for (const u of env.users) await expect(page.getByRole('button', { name: u.displayName })).toBeVisible();
+  await expect(page.getByLabel(/senha/i)).toHaveCount(0);
+  await page.getByRole('button', { name: env.users[1].displayName }).click(); // Bia: sem PIN
   await expect(homeLink(page)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Configurações' })).toHaveCount(0);
   await page.goto('/settings'); // a tela manda de volta para o início
@@ -33,19 +40,122 @@ test('v2 pelo Tailscale (critério 5, parte web): só senha, sem seletor e sem C
   await ctx.close();
 });
 
-test('login errado mostra erro e não entra', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Entrar com usuário e senha' }).click();
-  await page.getByLabel('Usuário').fill(env.users[0].username);
-  await page.getByLabel('Senha').fill('senha-errada-de-proposito');
-  await page.getByRole('button', { name: 'Entrar' }).click();
-  await expect(page.getByRole('alert')).toContainText('Usuário ou senha incorretos');
-  await expect(page.getByRole('navigation', { name: 'Principal' })).toHaveCount(0);
-  await expectNoHorizontalScroll(page, 'login');
+const wrongPin = (pin: string | null) => (pin === '0000' ? '1111' : '0000');
+
+test.describe('PIN pelo Tailscale (Ana tem PIN)', () => {
+  test.describe.configure({ mode: 'serial' });
+  // o bloqueio é por perfil e fica na memória da API: zera antes e depois pelo PC
+  const resetAna = async () => {
+    const ctx = await loginAs(1); // Bia no PC (local)
+    await setPin(ctx, await profileId(0), env.users[0].pin);
+    await ctx.dispose();
+  };
+  test.beforeEach(resetAna);
+  test.afterAll(resetAna);
+
+  test('PIN errado mostra "PIN incorreto", limpa o campo e não entra; o certo entra', async ({ browser }, info) => {
+    const ctx = await browser.newContext({ ...info.project.use, extraHTTPHeaders: TAILSCALE });
+    const page = await ctx.newPage();
+    const ana = env.users[0];
+    await page.goto('/');
+    await page.getByRole('button', { name: ana.displayName }).click();
+    await expect(page.getByRole('heading', { name: `Olá, ${ana.displayName}` })).toBeVisible();
+    await expect(pinField(page)).toBeFocused(); // o teclado numérico abre sozinho
+    await expect(pinField(page)).toHaveAttribute('inputmode', 'numeric');
+    await expect(homeLink(page)).toHaveCount(0);
+    await expectNoHorizontalScroll(page, 'PIN');
+    await expectAccessibleControls(page, 'PIN');
+    await typePin(page, wrongPin(ana.pin));
+    await expect(page.getByRole('alert')).toContainText('PIN incorreto');
+    await expect(pinField(page)).toHaveValue('');
+    await expect(pinField(page)).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByRole('navigation', { name: 'Principal' })).toHaveCount(0);
+    await typePin(page, ana.pin!); // acerto zera a contagem do bloqueio
+    await expect(homeLink(page)).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(ana.displayName);
+    await ctx.close();
+  });
+
+  test('"Trocar de perfil" volta ao seletor', async ({ browser }, info) => {
+    const ctx = await browser.newContext({ ...info.project.use, extraHTTPHeaders: TAILSCALE });
+    const page = await ctx.newPage();
+    await page.goto('/');
+    await page.getByRole('button', { name: env.users[0].displayName }).click();
+    await page.getByRole('button', { name: 'Trocar de perfil' }).click();
+    await expect(page.getByRole('heading', { name: 'Quem está ouvindo?' })).toBeVisible();
+    await ctx.close();
+  });
+
+  test('5 PINs errados: a tela avisa para esperar e trava o campo; no PC a Ana continua entrando', async ({ browser, page }, info) => {
+    const ctx = await browser.newContext({ ...info.project.use, extraHTTPHeaders: TAILSCALE });
+    const phone = await ctx.newPage();
+    const ana = env.users[0];
+    await phone.goto('/');
+    await phone.getByRole('button', { name: ana.displayName }).click();
+    for (let i = 0; i < 5; i++) {
+      await typePin(phone, wrongPin(ana.pin));
+      await expect(phone.getByRole('alert')).toContainText('PIN incorreto');
+      await expect(pinField(phone)).toHaveValue('');
+    }
+    await typePin(phone, ana.pin!); // 6ª tentativa, mesmo certa → 429
+    await expect(phone.getByRole('alert')).toContainText(/Muitas tentativas\. Tente de novo em [1-5] min\./);
+    await expect(pinField(phone)).toBeDisabled();
+    await expect(homeLink(phone)).toHaveCount(0);
+    await expectNoHorizontalScroll(phone, 'PIN bloqueado');
+    await ctx.close();
+
+    await selectProfileUi(page, 0); // no PC nunca bloqueia
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(ana.displayName);
+  });
+});
+
+test('Configurações → Perfis: definir, trocar e tirar o PIN da Bia pela tela', async ({ page }) => {
+  const bia = env.users[1];
+  const biaId = await profileId(1);
+  const hasPin = async () => (await listProfiles()).find((p) => p.id === biaId)!.hasPin;
+  try {
+    await selectProfileUi(page, 0);
+    await page.goto('/settings');
+    const perfis = page.getByRole('region', { name: 'Perfis' });
+    await expect(perfis).toContainText('O PIN de 4 dígitos é pedido só quando alguém abre o Watersong pelo celular.');
+    await expect(perfis.getByRole('button', { name: `Tirar PIN de ${bia.displayName}` })).toHaveCount(0);
+
+    await perfis.getByRole('button', { name: `Definir PIN de ${bia.displayName}` }).click();
+    const dialog = page.getByRole('dialog', { name: `Definir PIN de ${bia.displayName}` });
+    const field = dialog.getByLabel('Novo PIN (4 dígitos)');
+    await field.fill('12');
+    await dialog.getByRole('button', { name: 'Salvar PIN' }).click();
+    await expect(dialog.getByRole('alert')).toContainText('O PIN tem exatamente 4 dígitos.');
+    expect(await hasPin()).toBe(false);
+    await field.fill('2468');
+    await dialog.getByRole('button', { name: 'Salvar PIN' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(perfis.getByRole('status')).toContainText(`PIN de ${bia.displayName} salvo.`);
+    expect(await hasPin()).toBe(true);
+
+    await perfis.getByRole('button', { name: `Trocar PIN de ${bia.displayName}` }).click();
+    const dialog2 = page.getByRole('dialog', { name: `Trocar PIN de ${bia.displayName}` });
+    await dialog2.getByLabel('Novo PIN (4 dígitos)').fill('1357');
+    await dialog2.getByRole('button', { name: 'Salvar PIN' }).click();
+    await expect(dialog2).toHaveCount(0);
+    const phone = await anon(TAILSCALE);
+    expect((await phone.post('/api/auth/select', { data: { userId: biaId, pin: '1357' } })).status()).toBe(200);
+    await phone.dispose();
+
+    await perfis.getByRole('button', { name: `Tirar PIN de ${bia.displayName}` }).click();
+    await expect(perfis.getByRole('status')).toContainText(`PIN de ${bia.displayName} removido.`);
+    await expect(perfis.getByRole('button', { name: `Definir PIN de ${bia.displayName}` })).toBeVisible();
+    expect(await hasPin()).toBe(false);
+    await expectNoHorizontalScroll(page, 'Configurações → Perfis');
+  } finally {
+    const ctx = await loginAs(0);
+    await setPin(ctx, biaId, null);
+    await ctx.dispose();
+  }
 });
 
 test('login → layout do tamanho de tela certo', async ({ page }) => {
-  await loginUi(page, 0);
+  await selectProfileUi(page, 0);
   await expect(page.getByRole('heading', { level: 1 })).toContainText(env.users[0].displayName);
   const nav = page.getByRole('navigation', { name: 'Principal' });
   await expect(nav).toHaveCount(1); // só a navegação visível do tamanho atual
@@ -68,7 +178,7 @@ test('login → layout do tamanho de tela certo', async ({ page }) => {
 });
 
 test('navegar pelas abas sem rolagem lateral', async ({ page }) => {
-  await loginUi(page, 0);
+  await selectProfileUi(page, 0);
   await expectNoHorizontalScroll(page, 'início');
   await expectAccessibleControls(page, 'início');
   const nav = page.getByRole('navigation', { name: 'Principal' });
@@ -90,7 +200,7 @@ test('navegar pelas abas sem rolagem lateral', async ({ page }) => {
 });
 
 test('tema claro: troca na hora e continua depois de recarregar', async ({ page }) => {
-  await loginUi(page, 0);
+  await selectProfileUi(page, 0);
   const html = page.locator('html');
   // começa sempre do escuro (padrão do protótipo)
   await expect(html).not.toHaveAttribute('data-theme', 'light');
@@ -111,7 +221,7 @@ test('tema claro: troca na hora e continua depois de recarregar', async ({ page 
 });
 
 test('sair volta para o seletor de perfil e a sessão acaba', async ({ page }) => {
-  await loginUi(page, 0);
+  await selectProfileUi(page, 0);
   await page.getByRole('button', { name: 'Sair' }).click();
   await expect(page.getByRole('heading', { name: 'Quem está ouvindo?' })).toBeVisible();
   await page.reload();

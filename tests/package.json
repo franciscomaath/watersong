@@ -5,6 +5,7 @@
   "description": "Testes de contrato (HTTP) e e2e (navegador) do Watersong",
   "scripts": {
     "fixtures": "node fixtures/generate.mjs",
+    "fixtures:discover": "node fixtures/generate-discover.mjs",
     "lote": "node scripts/qa-env.mjs lote",
     "env:up": "node scripts/qa-env.mjs up",
     "env:down": "node scripts/qa-env.mjs down",

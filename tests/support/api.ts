@@ -35,17 +35,52 @@ export async function anon(headers?: Record<string, string>): Promise<APIRequest
   return request.newContext({ baseURL: env.apiUrl, extraHTTPHeaders: headers });
 }
 
-/** Contexto HTTP logado por senha como o usuário 0 ou 1 (o cookie fica no contexto). */
+export type Profile = { id: string; username: string; displayName: string; hasPin: boolean };
+
+/** GET /api/auth/profiles (aberto, local e remoto). */
+export async function listProfiles(headers?: Record<string, string>): Promise<Profile[]> {
+  const ctx = await anon(headers);
+  const res = await ctx.get('/api/auth/profiles');
+  expect(res.status(), `GET /api/auth/profiles: ${await res.text()}`).toBe(200);
+  const list = await res.json();
+  await ctx.dispose();
+  return list;
+}
+
+/** id (UUID) do perfil de teste 0 ou 1. */
+export async function profileId(index: 0 | 1): Promise<string> {
+  const p = (await listProfiles()).find((x) => x.username === env.users[index].username);
+  if (!p) throw new Error(`perfil ${env.users[index].username} não existe; rode qa-env up`);
+  return p.id;
+}
+
+/** Cabeçalhos tornam a requisição remota (§1.1)? Mesma regra do guarda, simplificada para os testes. */
+export const isRemote = (headers?: Record<string, string>) => Object.keys(headers ?? {}).some((k) =>
+  /^(x-forwarded-(for|host|proto|port)|x-real-ip|via|forwarded|tailscale-.*)$/i.test(k)
+  || (/^host$/i.test(k) && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(headers![k])));
+
+/**
+ * Contexto HTTP com sessão do perfil 0 ou 1, pelo seletor (POST /api/auth/select; o login por senha saiu).
+ * No acesso remoto manda o PIN do perfil (se tiver); no local não manda nada (o PC nunca pede PIN).
+ */
 export async function loginAs(index: 0 | 1, headers?: Record<string, string>): Promise<APIRequestContext> {
+  const userId = await profileId(index);
   const ctx = await anon(headers);
   const u = env.users[index];
-  const res = await ctx.post('/api/auth/login', { data: { username: u.username, password: u.password } });
-  expect(res.status(), `login de ${u.username}: ${await res.text()}`).toBe(200);
+  const data = isRemote(headers) && u.pin ? { userId, pin: u.pin } : { userId };
+  const res = await ctx.post('/api/auth/select', { data });
+  expect(res.status(), `select de ${u.username}: ${await res.text()}`).toBe(200);
   return ctx;
 }
 
-/** Igual a loginAs, mas simulando o celular pelo Tailscale (todas as requisições levam REMOTE). */
+/** Igual a loginAs, mas simulando o celular pelo Tailscale (todas as requisições levam REMOTE; PIN se o perfil tiver). */
 export const loginRemote = (index: 0 | 1) => loginAs(index, REMOTE);
+
+/** PUT /api/settings/profiles/{id}/pin com uma sessão local. Também zera o bloqueio de PIN do perfil. */
+export async function setPin(ctx: APIRequestContext, userId: string, pin: string | null) {
+  const res = await ctx.put(`/api/settings/profiles/${userId}/pin`, { data: { pin } });
+  expect(res.status(), `PUT pin: ${await res.text()}`).toBe(204);
+}
 
 /** Confere o formato ProblemDetail (RFC 9457) do contrato. */
 export async function expectProblem(res: APIResponse, status: number) {

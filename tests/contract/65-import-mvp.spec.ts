@@ -45,6 +45,7 @@ test.describe('formato inválido → 400 (antes de importar)', () => {
 });
 
 let usado = false; // banco já mexido pelas suítes anteriores (rodada completa)
+let importou = false; // a importação aconteceu nesta rodada (senão outras suítes já mexeram no que entrou)
 
 test.describe('importação', () => {
   test('1ª importação → 200 com as contagens; perfil sem par local é pulado', async () => {
@@ -56,6 +57,7 @@ test.describe('importação', () => {
     const res = await ctx.post('/api/settings/import/mvp', { data: body });
     test.skip(res.status() === 409, 'banco já tinha importação: rode "node scripts/qa-env.mjs up" para um banco novo');
     expect(res.status(), await res.text()).toBe(200);
+    importou = true;
     const got = await res.json();
     if (!usado) {
       expect(got).toEqual(expected);
@@ -81,6 +83,7 @@ test.describe('importação', () => {
 });
 
 test.describe('o que entrou', () => {
+  test.beforeEach(() => test.skip(!importou, 'a importação não rodou agora (banco já importado): rode "node scripts/qa-env.mjs up"'));
   test('favoritos da qa_ana: datas do export, um disponível (MP3 do PC pela duração) e um "não está neste aparelho"', async () => {
     const ctx = await loginAs(0);
     const favs: Favorite[] = await (await ctx.get('/api/favorites')).json();

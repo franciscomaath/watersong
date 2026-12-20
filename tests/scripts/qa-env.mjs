@@ -4,6 +4,8 @@
 //
 //   node scripts/qa-env.mjs src [ref]            # exporta o código de um commit (padrão: main) para tests/.work/src/<ref>
 //   node scripts/qa-env.mjs up [--ref main] [--source <pasta>] [--no-web] [--web-mock] [--only-pc]
+//   node scripts/qa-env.mjs up --packaged [--ref main]  # jar como o do instalador (-Pweb), tela servida pela API em 8081
+//   node scripts/qa-env.mjs check-front          # confere de novo a tela embutida do ambiente que está de pé
 //   node scripts/qa-env.mjs restart-api          # mesmo banco (teste "a sessão sobrevive ao reinício")
 //   node scripts/qa-env.mjs down | status
 //
@@ -55,10 +57,13 @@ function loadEnv() {
   const cur = existsSync(ENV_FILE) ? Object.fromEntries(readFileSync(ENV_FILE, 'utf8').split(/\r?\n/)
     .filter((l) => l && !l.startsWith('#') && l.includes('='))
     .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])) : {};
-  const pw = () => randomBytes(9).toString('base64url');
+  // Contrato §3.1 (2026-12-20): sem senha; PIN opcional de 4 dígitos. Ana com PIN, Bia sem (os dois casos remotos).
+  const pin = () => String(randomBytes(2).readUInt16BE(0) % 10000).padStart(4, '0');
   const env = { ...defaults, ...cur };
-  env.WS_PASS0 ??= pw();
-  env.WS_PASS1 ??= pw();
+  if (!/^\d{4}$/.test(env.WS_PIN0 ?? '')) env.WS_PIN0 = pin();
+  env.WS_PIN1 = '';
+  delete env.WS_PASS0; // senha saiu do contrato
+  delete env.WS_PASS1;
   delete env.WS_LIBRARY_ROOT; // v1: uma pasta só
   writeFileSync(ENV_FILE, ['# Gerado por scripts/qa-env.mjs. Só para o ambiente de QA local; não versionar.',
     ...Object.entries(env).map(([k, v]) => `${k}=${v}`), ''].join('\n'));
@@ -117,10 +122,13 @@ async function waitHttp(url, label, timeoutMs = 180_000) {
   throw new Error(`${label} não respondeu em ${timeoutMs / 1000}s (${url}). Veja os logs em tests/.work/`);
 }
 
-/** Exporta o código de um commit para tests/.work/src/<ref> (git archive: só leitura do repositório). */
-function exportSource(ref = 'main') {
+/**
+ * Exporta o código de um commit para tests/.work/src/<ref> (git archive: só leitura do repositório).
+ * O jar empacotado (--packaged) usa outra pasta (<ref>-jar), para o build com -Pweb não se misturar ao normal.
+ */
+function exportSource(ref = 'main', suffix = '') {
   const commit = sh(`git rev-parse --short ${ref}`).trim();
-  const dir = join(WORK, 'src', ref.replace(/[^\w.-]+/g, '_'));
+  const dir = join(WORK, 'src', ref.replace(/[^\w.-]+/g, '_') + suffix);
   const stamp = join(dir, '.qa-commit');
   if (existsSync(stamp) && readFileSync(stamp, 'utf8').trim() === commit) { log(`código ${ref} @ ${commit} já exportado`); return { dir, commit }; }
   // Mantém node_modules do web (npm ci demora) se já existir.
@@ -152,8 +160,8 @@ function apiVars(env, state) {
     WATERSONG_DATA_DIR: join(WORK, 'data'),
     WATERSONG_FAKE_SYSTEM: 'true',
     WATERSONG_SECURE_COOKIE: 'false',
-    WATERSONG_USERS_0_USERNAME: env.WS_USER0, WATERSONG_USERS_0_PASSWORD: env.WS_PASS0, WATERSONG_USERS_0_DISPLAY_NAME: env.WS_NAME0,
-    WATERSONG_USERS_1_USERNAME: env.WS_USER1, WATERSONG_USERS_1_PASSWORD: env.WS_PASS1, WATERSONG_USERS_1_DISPLAY_NAME: env.WS_NAME1,
+    WATERSONG_USERS_0_USERNAME: env.WS_USER0, WATERSONG_USERS_0_DISPLAY_NAME: env.WS_NAME0, WATERSONG_USERS_0_PIN: env.WS_PIN0,
+    WATERSONG_USERS_1_USERNAME: env.WS_USER1, WATERSONG_USERS_1_DISPLAY_NAME: env.WS_NAME1,
     ...(state.profile ? { SPRING_PROFILES_ACTIVE: state.profile } : {}),
   };
 }
@@ -162,13 +170,27 @@ async function up() {
   guardWorkspace();
   const env = loadEnv();
   await down(true);
-  const src = opt('source') ? { dir: resolve(opt('source')), commit: sh('git rev-parse --short HEAD', resolve(opt('source'))).trim() } : exportSource(opt('ref') ?? 'main');
-  const state = { source: src.dir, commit: src.commit, ref: opt('ref') ?? (opt('source') ? null : 'main'), profile: opt('profile') ?? null };
+  const packaged = flag('packaged');
+  const src = opt('source') ? { dir: resolve(opt('source')), commit: sh('git rev-parse --short HEAD', resolve(opt('source'))).trim() } : exportSource(opt('ref') ?? 'main', packaged ? '-jar' : '');
+  const state = { source: src.dir, commit: src.commit, ref: opt('ref') ?? (opt('source') ? null : 'main'), profile: opt('profile') ?? null, packaged };
   log(`código: ${state.source} @ ${state.commit}`);
 
   rmSync(join(WORK, 'data'), { recursive: true, force: true });
   mkdirSync(join(WORK, 'data'), { recursive: true });
   resetRoots(flag('only-pc'));
+
+  if (packaged) {
+    // Igual ao scripts/build-installer.ps1: build do web, depois o jar com -Pweb (tela embutida), sem Vite.
+    // A tela é servida pela própria API em 8081: rode os testes com WS_WEB_URL=http://localhost:8081.
+    buildPackagedJar(state.source);
+    await startApi(env, state);
+    await registerRoots(env, flag('only-pc') ? ['pc'] : ['pc', 'hd']);
+    const ok = await checkEmbeddedFront(`http://localhost:${PORTS.api}`);
+    writeState(state);
+    if (!ok) throw new Error('a tela embutida no jar falhou (veja as linhas acima)');
+    log(`ambiente pronto (jar empacotado). Para o e2e: $env:WS_WEB_URL='http://localhost:${PORTS.api}'`);
+    return;
+  }
 
   if (!flag('no-api')) {
     const api = join(state.source, 'apps', 'api');
@@ -193,6 +215,67 @@ async function up() {
   log('ambiente pronto');
 }
 
+/** Build do jar como o instalador faz: npm ci + npm run build no web, mvnw -Pweb clean package, e confere o index.html no jar. */
+function buildPackagedJar(source) {
+  const web = join(source, 'apps', 'web');
+  const api = join(source, 'apps', 'api');
+  const mainModules = join(WORK, 'src', 'main', 'apps', 'web', 'node_modules');
+  if (!existsSync(join(web, 'node_modules'))) {
+    if (existsSync(mainModules)) { log('copiando node_modules do web de src/main…'); cpSync(mainModules, join(web, 'node_modules'), { recursive: true }); }
+    log('npm ci (web)…');
+    sh('npm ci --no-audit --no-fund', web, true);
+  }
+  log('build do web (npm run build)…');
+  sh('npm run build', web, true);
+  log('build do jar com a tela (mvnw -Pweb -DskipTests clean package)…');
+  sh(`"${join(api, isWin ? 'mvnw.cmd' : 'mvnw')}" -q -Pweb -DskipTests clean package`, api, true);
+  const jar = readdirSync(join(api, 'target')).find((f) => f.endsWith('.jar') && !f.endsWith('-plain.jar'));
+  if (!jar) throw new Error('jar não encontrado em apps/api/target');
+  const entries = sh(`tar -tf "${join(api, 'target', jar)}"`);
+  if (!/^BOOT-INF\/classes\/static\/index\.html$/m.test(entries)) throw new Error(`o jar ${jar} não tem BOOT-INF/classes/static/index.html`);
+  log(`jar ${jar}: BOOT-INF/classes/static/index.html presente`);
+}
+
+/** Confere a tela servida pelo próprio jar (o e2e com Vite não passa por aqui). Devolve true se tudo passou. */
+async function checkEmbeddedFront(base) {
+  const results = [];
+  const check = (name, ok, detail) => { results.push(ok); log(`${ok ? 'OK ' : 'ERRO'} ${name}: ${detail}`); };
+  const get = async (path) => { const r = await fetch(`${base}${path}`, { redirect: 'manual' }); return { r, body: await r.text() }; };
+
+  const root = await get('/');
+  const isHtml = (x) => (x.r.headers.get('content-type') ?? '').includes('text/html');
+  check('GET /', root.r.status === 200 && isHtml(root) && /<div id="root"/.test(root.body), `${root.r.status} ${root.r.headers.get('content-type')}`);
+
+  const assets = [...root.body.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
+  check('index.html referencia /assets', assets.length > 0, `${assets.length} arquivo(s)`);
+  for (const a of assets) {
+    const x = await get(a);
+    check(`GET ${a}`, x.r.status === 200 && x.body.length > 0, `${x.r.status} ${x.r.headers.get('content-type')} ${x.body.length} bytes`);
+  }
+
+  for (const path of ['/library', '/favorites', '/settings']) {
+    const x = await get(path);
+    check(`GET ${path} (rota da tela, recarregar a página)`, x.r.status === 200 && isHtml(x), `${x.r.status} ${x.r.headers.get('content-type')}`);
+  }
+
+  // PWA (iPhone, "Adicionar à Tela de Início"): no MVP o nginx servia com o tipo certo (BUG-004); agora quem serve é o jar.
+  const mf = await get('/manifest.webmanifest');
+  check('GET /manifest.webmanifest', mf.r.status === 200 && /^application\/manifest\+json/.test(mf.r.headers.get('content-type') ?? ''), `${mf.r.status} ${mf.r.headers.get('content-type')}`);
+  const sw = await get('/sw.js');
+  check('GET /sw.js', sw.r.status === 200 && /javascript/.test(sw.r.headers.get('content-type') ?? ''), `${sw.r.status} ${sw.r.headers.get('content-type')}`);
+
+  const setup = await get('/api/setup/state');
+  check('GET /api/setup/state', setup.r.status === 200 && (setup.r.headers.get('content-type') ?? '').includes('json'), `${setup.r.status} ${setup.r.headers.get('content-type')}`);
+  const me = await get('/api/me');
+  check('GET /api/me sem sessão', me.r.status === 401, `${me.r.status}`);
+  const missing = await get('/api/nao-existe');
+  check('API inexistente não cai na tela', missing.r.status >= 400 && !isHtml(missing), `${missing.r.status} ${missing.r.headers.get('content-type')}`);
+
+  const okAll = results.every(Boolean);
+  writeFileSync(join(WORK, 'jar-front-check.json'), JSON.stringify({ base, ok: okAll, at: new Date().toISOString() }, null, 2));
+  return okAll;
+}
+
 /** Sobe a API (jar já construído) com o ambiente do QA. */
 async function startApi(env, state) {
   const api = join(state.source, 'apps', 'api');
@@ -205,8 +288,12 @@ async function startApi(env, state) {
 /** Cadastra as pastas de teste por POST /api/settings/roots (rota local, com sessão) e espera o scan. */
 async function registerRoots(env, which) {
   const base = `http://localhost:${PORTS.api}`;
-  const login = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: env.WS_USER0, password: env.WS_PASS0 }) });
-  if (login.status !== 200) { log(`AVISO: login do seed falhou (${login.status}); pastas não cadastradas`); return; }
+  // Entra pelo seletor, no próprio PC (sem PIN).
+  const profiles = await (await fetch(`${base}/api/auth/profiles`)).json().catch(() => []);
+  const ana = Array.isArray(profiles) ? profiles.find((p) => p.username === env.WS_USER0) : null;
+  if (!ana) { log(`AVISO: perfil ${env.WS_USER0} não apareceu em /api/auth/profiles; pastas não cadastradas`); return; }
+  const login = await fetch(`${base}/api/auth/select`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: ana.id }) });
+  if (login.status !== 200) { log(`AVISO: select do seed falhou (${login.status}); pastas não cadastradas`); return; }
   const cookie = login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
   const h = { Cookie: cookie, 'Content-Type': 'application/json' };
   const existing = await fetch(`${base}/api/settings/roots`, { headers: h });
@@ -257,6 +344,7 @@ try {
   else if (cmd === 'up') await up();
   else if (cmd === 'restart-api') await restartApi();
   else if (cmd === 'down') await down();
+  else if (cmd === 'check-front') { if (!(await checkEmbeddedFront(`http://localhost:${PORTS.api}`))) process.exit(1); }
   else status();
 } catch (e) {
   console.error(`[qa-env] ERRO: ${e.message}`);

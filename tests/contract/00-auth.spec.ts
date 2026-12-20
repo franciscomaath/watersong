@@ -1,7 +1,7 @@
 ﻿// Contrato v2 §1 (regras gerais) e §3.1 (auth). Critério do MVP mantido: "Sem login, /api/stream/* retorna 401".
-// Rotas só locais (§1.1) e seletor de perfil: 01-local-only e 02-profiles.
+// Rotas só locais (§1.1): 01-local-only. Seletor de perfil, PIN e bloqueio: 02-profiles.
 import { expect, test } from '@playwright/test';
-import { anon, expectProblem, loginAs, UUID } from '../support/api';
+import { anon, expectProblem, loginAs, profileId, REMOTE, setPin, UUID } from '../support/api';
 import { env } from '../support/env';
 
 const PROTECTED = [
@@ -53,15 +53,28 @@ test.describe('sem sessão', () => {
   });
 });
 
-test.describe('login', () => {
-  test('login certo → 200 UserDto + cookie httpOnly, SameSite=Lax, 30 dias', async () => {
+test.describe('entrar (seletor de perfil; o login por senha saiu em 2026-12-20)', () => {
+  test('POST /api/auth/login não existe mais: não abre sessão', async () => {
     const ctx = await anon();
     const u = env.users[0];
-    const res = await ctx.post('/api/auth/login', { data: { username: u.username, password: u.password } });
+    const res = await ctx.post('/api/auth/login', { data: { username: u.username, password: 'qualquer-coisa' }, maxRedirects: 0 });
+    expect(res.status(), `login por senha deveria ter saído: ${await res.text()}`).not.toBe(200);
+    expect([401, 404, 405], 'sem sessão a rota inexistente dá 401; com o guarda de rota, 404/405').toContain(res.status());
+    expect(res.headersArray().some((h) => h.name.toLowerCase() === 'set-cookie' && /^SESSION=[^;]+/i.test(h.value) && !/Max-Age=0/i.test(h.value))).toBe(false);
+    await expectProblem(await ctx.get('/api/me'), 401);
+    // Com sessão, a rota também não volta a existir
+    const logged = await loginAs(0);
+    expect([404, 405]).toContain((await logged.post('/api/auth/login', { data: { username: u.username, password: 'x' } })).status());
+  });
+
+  test('select → 200 UserDto + cookie httpOnly, SameSite=Lax, 30 dias', async () => {
+    const ctx = await anon();
+    const u = env.users[0];
+    const res = await ctx.post('/api/auth/select', { data: { userId: await profileId(0) } });
     expect(res.status()).toBe(200);
     const body = await res.json();
     expect(body).toEqual({ id: expect.stringMatching(UUID), username: u.username, displayName: u.displayName, localAccess: true });
-    expect(JSON.stringify(body)).not.toMatch(/password|hash/i);
+    expect(JSON.stringify(body)).not.toMatch(/password|hash|pin/i);
 
     const setCookie = res.headersArray().filter((h) => h.name.toLowerCase() === 'set-cookie').map((h) => h.value);
     const session = setCookie.find((c) => /^SESSION=/i.test(c));
@@ -85,52 +98,19 @@ test.describe('login', () => {
     expect(a.id).not.toBe(b.id);
   });
 
-  test('senha errada e usuário inexistente → mesma resposta 401', async () => {
-    const ctx = await anon();
-    const wrongPw = await ctx.post('/api/auth/login', { data: { username: env.users[0].username, password: 'senha-errada' } });
-    const noUser = await ctx.post('/api/auth/login', { data: { username: 'nao_existe_xyz', password: 'senha-errada' } });
-    const a = await expectProblem(wrongPw, 401);
-    const b = await expectProblem(noUser, 401);
-    expect(a.title).toBe(b.title);
-    expect(a.detail).toBe(b.detail);
-    // Login errado não abre sessão.
-    expect((await ctx.get('/api/me')).status()).toBe(401);
-  });
-
-  test('senha com caixa diferente → 401', async () => {
-    const ctx = await anon();
-    const u = env.users[0];
-    const res = await ctx.post('/api/auth/login', { data: { username: u.username, password: u.password.toUpperCase() + 'x' } });
+  test('select com PIN errado não abre sessão (remoto)', async () => {
+    const ctx = await anon(REMOTE);
+    const res = await ctx.post('/api/auth/select', { data: { userId: await profileId(0), pin: env.users[0].pin === '0000' ? '1111' : '0000' } });
     await expectProblem(res, 401);
+    expect((await ctx.get('/api/me')).status()).toBe(401);
+    await setPin(await loginAs(0), await profileId(0), env.users[0].pin); // não deixa a tentativa contar para o bloqueio
   });
 
-  for (const [label, data] of [
-    ['usuário vazio', { username: '', password: 'x' }],
-    ['senha vazia', { username: 'qa_ana', password: '' }],
-    ['só espaços', { username: '   ', password: 'x' }],
-    ['campo ausente', { username: 'qa_ana' }],
-  ] as const) {
-    test(`campo inválido (${label}) → 400 com errors`, async () => {
-      const ctx = await anon();
-      const res = await ctx.post('/api/auth/login', { data });
-      const body = await expectProblem(res, 400);
-      expect(body.errors, JSON.stringify(body)).toBeTruthy();
-      expect(Object.keys(body.errors).length).toBeGreaterThan(0);
-    });
-  }
-
-  test('corpo que não é JSON válido → 400 (não 500)', async () => {
-    const ctx = await anon();
-    const res = await ctx.post('/api/auth/login', { headers: { 'Content-Type': 'application/json' }, data: '{"username":' });
-    await expectProblem(res, 400);
-  });
-
-  test('login troca o id da sessão (proteção contra session fixation)', async () => {
+  test('select troca o id da sessão (proteção contra session fixation)', async () => {
     const ctx = await anon();
     await ctx.get('/api/me'); // pode ou não criar sessão anônima
     const before = (await ctx.storageState()).cookies.find((c) => c.name === 'SESSION')?.value;
-    const u = env.users[0];
-    await ctx.post('/api/auth/login', { data: { username: u.username, password: u.password } });
+    await ctx.post('/api/auth/select', { data: { userId: await profileId(0) } });
     const after = (await ctx.storageState()).cookies.find((c) => c.name === 'SESSION')?.value;
     expect(after).toBeTruthy();
     expect(after).not.toBe(before);

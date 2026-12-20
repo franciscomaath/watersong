@@ -29,9 +29,13 @@ export const env = {
   },
   /** Mantido para os testes do MVP que mexem só na pasta do PC. */
   get libraryRoot() { return this.roots.pc; },
+  /**
+   * Perfis de teste (contrato §3.1, decisão de 2026-12-20: sem senha, PIN opcional de 4 dígitos).
+   * Ana tem PIN (WS_PIN0, gerado pelo qa-env); Bia não tem: assim os dois casos remotos ficam cobertos.
+   */
   users: [
-    { username: e.WS_USER0 ?? 'qa_ana', password: e.WS_PASS0 ?? '', displayName: e.WS_NAME0 ?? 'Ana QA' },
-    { username: e.WS_USER1 ?? 'qa_bia', password: e.WS_PASS1 ?? '', displayName: e.WS_NAME1 ?? 'Bia QA' },
+    { username: e.WS_USER0 ?? 'qa_ana', pin: (e.WS_PIN0 || null) as string | null, displayName: e.WS_NAME0 ?? 'Ana QA' },
+    { username: e.WS_USER1 ?? 'qa_bia', pin: (e.WS_PIN1 || null) as string | null, displayName: e.WS_NAME1 ?? 'Bia QA' },
   ] as const,
 };
 

@@ -26,25 +26,29 @@ export async function audioState(page: Page) {
 
 export const homeLink = (page: Page) => page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Início' });
 
-/** v2, no próprio PC: entra tocando no perfil em "Quem está ouvindo?" (sem senha). */
-export async function selectProfileUi(page: Page, index: 0 | 1 = 0) {
-  await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Quem está ouvindo?' })).toBeVisible();
-  await page.getByRole('button', { name: env.users[index].displayName }).click();
-  await expect(homeLink(page)).toBeVisible();
+/**
+ * Campo do PIN no seletor remoto (web d473d93): 4 caixas desenhadas sobre um único input com
+ * aria-label "PIN de 4 dígitos". Não há botão "Entrar": o 4º dígito envia sozinho; PIN errado limpa o campo.
+ */
+export const pinField = (page: Page) => page.getByLabel('PIN de 4 dígitos');
+
+/** Digita o PIN como no celular (tecla a tecla), o que dispara o envio no 4º dígito. */
+export async function typePin(page: Page, pin: string) {
+  await expect(pinField(page)).toBeEnabled();
+  await pinField(page).pressSequentially(pin);
 }
 
-/** Login com senha (o do celular). No PC, passa pelo link "Entrar com usuário e senha" do seletor. */
-export async function loginUi(page: Page, index: 0 | 1 = 0) {
+/**
+ * Entra tocando no perfil em "Quem está ouvindo?". No próprio PC nunca pede PIN (nem senha: o login por senha saiu).
+ * Pelo Tailscale (contexto com cabeçalho remoto), digita o PIN se o perfil tiver (env.users[i].pin).
+ */
+export async function selectProfileUi(page: Page, index: 0 | 1 = 0, opts: { remote?: boolean } = {}) {
   const u = env.users[index];
   await page.goto('/');
-  const viaSenha = page.getByRole('button', { name: 'Entrar com usuário e senha' });
-  await expect(page.getByLabel('Usuário').or(viaSenha)).toBeVisible();
-  if (await viaSenha.isVisible()) await viaSenha.click();
-  await page.getByLabel('Usuário').fill(u.username);
-  await page.getByLabel('Senha').fill(u.password);
-  await page.getByRole('button', { name: 'Entrar' }).click();
-  await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Início' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Quem está ouvindo?' })).toBeVisible();
+  await page.getByRole('button', { name: u.displayName }).click();
+  if (opts.remote && u.pin) await typePin(page, u.pin);
+  await expect(homeLink(page)).toBeVisible();
 }
 
 /** Nada pode gerar rolagem lateral (critério do protótipo e do celular). */
