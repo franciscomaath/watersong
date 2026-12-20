@@ -332,6 +332,8 @@ Abre o **seletor de pasta nativo do Windows** no PC e espera a escolha.
 - Nas Configurações, seção "Perfis": cada perfil com "Definir PIN" / "Trocar PIN" / "Tirar PIN".
 
 #### `POST /api/settings/import/mvp`
+> **Sem uso** (decisão do Francisco, 2026-12-20: não importar os dados do MVP). A rota e o botão continuam no código e nos testes; não evoluir.
+
 Importa, **uma vez**, favoritos, playlists e histórico exportados do MVP (Postgres) por `scripts/export-mvp.ps1`, que o Francisco roda. O front oferece um botão "Importar dados do MVP" em Configurações e envia o conteúdo do arquivo como corpo.
 ```json
 {
@@ -406,6 +408,50 @@ Na etapa 1 essas rotas existem só como `GET /api/sync/status` com `state: "disa
 #### `POST /api/sync/now`
 `202` → status (se já rodando, devolve o status atual). `409` se o perfil não está conectado.
 
+### 3.10 Descobrir e rádio (`discover`): exige sessão; local e remoto
+Etapa 1.5 (decisão do Francisco, 2026-12-20). Só regras simples sobre a biblioteca, sem aprendizado. Só entram faixas visíveis (pastas online e habilitadas).
+
+**Normalização usada nas duas rotas**
+- **Gênero:** o campo `genre` da faixa é dividido em `;`, `/` e `,`; cada parte sem espaços nas pontas. Agrupa sem diferença de maiúsculas e acentos ("Rock", "rock", "Róck" = um gênero). Nome exibido = a grafia mais comum. Ignora parte vazia e parte só com números ou parênteses (códigos ID3 como `(17)`).
+- **Década:** ano da faixa; se não houver, o do álbum. Vale de 1900 até o ano atual + 1; fora disso, sem década. `1987` → `1980`.
+- **Pulou:** play com `playedMs` < 30000 **e** < 50% de `durationMs` (sem duração: só o limite de 30 s).
+
+#### `GET /api/discover/home`
+`200` →
+```json
+{
+  "date": "2026-12-20",
+  "featured": { /* AlbumSummaryDto ou null */ },
+  "genres": [ { "name": "MPB", "trackCount": 412, "albums": [ /* AlbumSummaryDto, até 12 */ ] } ],
+  "decades": [ { "decade": 1980, "trackCount": 233, "albums": [ /* AlbumSummaryDto, até 12 */ ] } ],
+  "rediscover": [ /* AlbumSummaryDto, até 12 */ ]
+}
+```
+- **Semente do dia:** tudo que é sorteado usa uma semente de `userId` + data local do PC (`date`). Mesmo perfil e mesmo dia → mesma resposta (com a biblioteca igual); muda no dia seguinte; perfis diferentes veem sorteios diferentes.
+- `featured`: um álbum sorteado, preferindo álbuns com capa e sem play do perfil nos últimos 30 dias. `null` com a biblioteca vazia.
+- `genres`: até **8** gêneros com pelo menos **10 faixas**, do maior para o menor `trackCount` (empate: nome). `albums` = álbuns com ao menos uma faixa do gênero, sorteados.
+- `decades`: décadas com pelo menos **10 faixas**, da mais antiga para a mais nova. `albums` sorteados como acima. O rótulo ("Anos 80", "2000s") é do front.
+- `rediscover`: álbuns sem play do perfil nos últimos 90 dias (inclui nunca tocados), sorteados, sem repetir o `featured`.
+- Biblioteca vazia ou sem tags: listas vazias (`[]`), nunca erro.
+
+#### `POST /api/radio/next`
+```json
+{ "seedTrackKeys": ["3f2a…5c7a"], "excludeTrackKeys": ["…"], "genre": null, "decade": null, "limit": 20 }
+```
+- `seedTrackKeys`: as últimas faixas tocadas, a mais recente por último (0 a 5). Chaves que não existem neste aparelho são ignoradas.
+- `excludeTrackKeys`: fila atual + já tocadas na sessão (até 500). Nunca voltam na resposta.
+- `genre` (nome como em `discover/home`, comparado normalizado) e `decade` (ex.: `1980`): filtros opcionais; com filtro, **só** entram faixas que batem.
+- `limit`: 1 a 50, padrão 20.
+- `200` → `TrackDto[]`, sem faixas repetidas; pode vir com menos que `limit` e vazio (`[]`) quando não sobra nada. `400` se passar dos limites acima ou `decade` não for múltiplo de 10.
+
+Como escolhe (cada chamada sorteia de novo; não é determinístico):
+1. Candidatas = faixas visíveis, menos as excluídas, menos as **puladas 2 vezes ou mais pelo perfil nos últimos 30 dias** (essas só voltam se não sobrar outra).
+2. Pontos por candidata, comparando com as sementes: mesmo artista **+3**, mesmo gênero **+2**, mesma década **+1**, favorita do perfil **+1**, tocada 3 vezes ou mais (sem pular) nos últimos 90 dias **+0,5**. Base **1** para todas.
+3. Sorteio ponderado pelos pontos.
+4. Variedade: no máximo **30%** da resposta do mesmo artista das sementes, e **nunca o mesmo artista duas vezes seguidas** (contando a última semente) quando houver outro.
+- Sem sementes e sem filtro = "Tocar tudo no aleatório": a biblioteca toda, favoritas com peso 2, mesma regra de variedade.
+- Plays tocados a partir da rádio usam `source: "queue"` (§3.5).
+
 ## 4. Hub (`apps/hub`)
 Servidor separado, na Oracle, atrás do Caddy (HTTPS). Base `/hub`. JSON `camelCase`. Mesmo formato de erro.
 Autenticação: `Authorization: Bearer <token>` (exceto `/hub/auth/device`). Token inválido ou revogado → `401`.
@@ -462,4 +508,4 @@ Saem: `WATERSONG_LIBRARY_ROOT` (agora `library_roots`), `WATERSONG_COVER_CACHE` 
 **Hub (`apps/hub`)**: `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD`, `HUB_USERS_{0,1}_USERNAME/_PASSWORD`, `HUB_DOMAIN` (Caddy; subdomínio **DuckDNS**, ex.: `watersong-xyz.duckdns.org`, decisão de 2026-12-16). Exemplo em `deploy/hub/.env.example`.
 
 ## 6. Fora da v2 (não implementar)
-Sincronizar arquivos de áudio, editar tags, foto de artista, rádio, recomendação, letras, CORS, registro de usuários pela tela, desconectar/revogar aparelho pela tela (o hub aceita revogação manual no banco), sync no Android (etapa 3).
+Sincronizar arquivos de áudio, editar tags, foto de artista, recomendação personalizada além das regras do §3.10 ("feito para você", aprendizado por perfil), letras, CORS, registro de usuários pela tela, desconectar/revogar aparelho pela tela (o hub aceita revogação manual no banco), sync no Android (etapa 3).

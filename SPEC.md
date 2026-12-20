@@ -15,6 +15,9 @@ Transformar o Watersong num **app instalado** (`.exe` no Windows, depois `.apk` 
   - Instalador `.exe`, ícone na bandeja, abrir junto com o Windows (opcional).
   - Tela de primeira execução.
   - O banco já nasce pronto para a sincronização (chave lógica + colunas de sync).
+- **Etapa 1.5: início vivo e tocagem infinita** (pedido do Francisco, 2026-12-20)
+  - Início com conteúdo mesmo sem nada tocado: álbum em destaque, "Tocar tudo no aleatório", linhas por gênero, por década e "Redescubra".
+  - Tocagem infinita: ao acabar a fila, o player continua com músicas parecidas (liga/desliga).
 - **Etapa 2: hub + sincronização**
   - `apps/hub` na Oracle (Spring Boot + Postgres).
   - Sincronização em segundo plano no app Windows.
@@ -23,7 +26,7 @@ Transformar o Watersong num **app instalado** (`.exe` no Windows, depois `.apk` 
 - **Não entra:**
   - sincronizar arquivos de áudio;
   - app nativo de iPhone;
-  - recomendação e rádio (continuam para depois).
+  - recomendação personalizada (aprendizado por perfil, "feito para você"); fica para depois do hub. A etapa 1.5 usa só regras simples sobre a biblioteca.
 
 ## Stack e decisões
 | Decisão | Escolha | Por quê |
@@ -168,6 +171,20 @@ Favoritos, playlists e plays passam a referenciar `track_key`, não o id local d
   - teste das rotas só locais (incluindo cabeçalhos de proxy);
   - roteiro manual de instalação para o Francisco rodar.
 
+### Etapa 1.5: início vivo e tocagem infinita
+Contrato em `docs/api-contract.md` §3.10. Pode correr junto com o fechamento da tarefa 8.
+- [ ] 14. **Back:**
+  - `GET /api/discover/home` (destaque do dia, gêneros, décadas, "Redescubra"), com semente diária por perfil;
+  - `POST /api/radio/next` (próximas faixas parecidas, com filtro opcional de gênero ou década);
+  - regra de "pulou" (abaixo) aplicada na rádio;
+  - relatório de cobertura das tags `genre` e `year` na biblioteca de teste (só leitura, dados do workspace).
+- [ ] 15. **Front:**
+  - Início: botão "Tocar tudo no aleatório"; destaque "Comece por aqui" quando não há nada tocado (senão "Álbum do dia"); linhas "Por gênero", "Por década" e "Redescubra"; clicar num gênero ou década inicia a rádio filtrada;
+  - player: chave "Continuar com músicas parecidas" (ligada por padrão, salva no aparelho); com 2 faixas ou menos restando, repetir desligado e a chave ligada, busca `radio/next` e acrescenta à fila;
+  - fila mostra a seção "Sugestões";
+  - mocks MSW das rotas novas.
+- [ ] 16. **QA:** contrato das rotas novas, e2e do início vazio e com histórico, tocagem infinita (fila acaba e continua; chave desligada para; repetir "tudo" tem prioridade) e itens no roteiro manual.
+
 ### Etapa 2: hub + sincronização
 - [ ] 10. **Back:** `apps/hub`
   - tabelas sincronizadas + `devices` + `version`;
@@ -193,6 +210,13 @@ Favoritos, playlists e plays passam a referenciar `track_key`, não o id local d
 - Abrir o app duas vezes não cria duas instâncias. "Abrir com o Windows" liga e desliga.
 - Todos os critérios de player, stream e perfis do MVP continuam passando.
 
+**Etapa 1.5**
+- Perfil novo, sem nada tocado: o Início mostra destaque, "Tocar tudo no aleatório" e pelo menos uma linha de gênero ou década (se a biblioteca tiver tags).
+- O destaque e o "Redescubra" mudam de um dia para o outro e ficam iguais no mesmo dia.
+- Tocar um álbum até o fim com a chave ligada: a música segue sem parar, sem repetir faixa da fila, e nunca o mesmo artista duas vezes seguidas (quando houver outro).
+- Chave desligada: para no fim da fila, como antes. Repetir "tudo" ou "uma" tem prioridade sobre a chave.
+- Funciona igual no PC e no iPhone.
+
 **Etapa 2**
 - Favoritar offline no app A e no app B: ao voltar a internet, os dois convergem para o mesmo estado.
 - Desligar o hub não afeta nada além do status de sincronização.
@@ -211,7 +235,10 @@ Favoritos, playlists e plays passam a referenciar `track_key`, não o id local d
 - **WiX:** cópia portátil do WiX 3.14 em `workspace\.tools\wix314` (o jpackage do JDK 21 exige o WiX 3). Entra no `PATH` só durante o `scripts\build-installer.ps1`.
 - **Domínio do hub:** subdomínio gratuito do **DuckDNS** (HTTPS pelo Caddy).
 - **Login:** **seletor de perfil sem senha** (`/api/auth/profiles`, `/api/auth/select`). Cada perfil tem um **PIN opcional de 4 dígitos**, pedido só no acesso remoto (Tailscale); sem PIN, entra direto. *(Atualizado em 2026-12-20; substitui a senha.)*
-- **Dados do MVP:** **importar** favoritos, playlists e plays, uma vez. O Francisco roda `scripts\export-mvp.ps1` (gera um JSON a partir do Postgres do MVP) e importa em Configurações (`POST /api/settings/import/mvp`).
+- **Dados do MVP:** **não importar** (poucos dados, não compensa). *(Atualizado em 2026-12-20.)* A rota `POST /api/settings/import/mvp` e o botão ficam no código, sem uso; podem sair numa limpeza futura.
+- **Início vivo e tocagem infinita:** entram agora, como etapa 1.5, antes do hub. *(2026-12-20.)*
+- **Regra de "pulou"** (padrão do Tech Lead, 2026-12-20; o Francisco pode mudar): um play é "pulado" quando `playedMs` < 30 s **e** < 50% da duração. A rádio evita faixas puladas 2 vezes ou mais nos últimos 30 dias.
+- **Plays da tocagem infinita** usam `source: "queue"` (sem mudar o banco nem o hub).
 
 ## Dúvidas em aberto
-- **Regra de "pulou":** continua aberta para a recomendação.
+- Nenhuma no momento.
