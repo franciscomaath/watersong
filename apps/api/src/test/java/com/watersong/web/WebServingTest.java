@@ -33,6 +33,7 @@ class WebServingTest {
             Path web = Files.createDirectories(BASE.resolve("dist/assets"));
             Files.writeString(BASE.resolve("dist/index.html"), "<html>watersong-shell</html>");
             Files.writeString(web.resolve("app.js"), "console.log('ok')");
+            Files.writeString(BASE.resolve("dist/manifest.webmanifest"), "{\"name\":\"Watersong\"}");
             Files.writeString(BASE.resolve("segredo.txt"), "fora do dist");
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -62,6 +63,13 @@ class WebServingTest {
         mvc.perform(get("/")).andExpect(status().isOk()).andExpect(forwardedUrl("/index.html"));
         mvc.perform(get("/index.html")).andExpect(status().isOk()).andExpect(content().string("<html>watersong-shell</html>"));
         mvc.perform(get("/assets/app.js")).andExpect(status().isOk()).andExpect(content().string("console.log('ok')"));
+    }
+
+    @Test
+    void manifestIsServedWithItsOwnMediaType() throws Exception {
+        mvc.perform(get("/manifest.webmanifest")).andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("application/manifest+json"))
+                .andExpect(content().string("{\"name\":\"Watersong\"}"));
     }
 
     @Test
