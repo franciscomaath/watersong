@@ -177,6 +177,33 @@ class CatalogRepository {
                 .param("user", userId).param("keys", keys).query(TRACK_MAPPER).list();
     }
 
+    List<LibraryTrack> library(String userId) {
+        return jdbc.sql("""
+                SELECT t.id, t.track_key, ar.id AS artist_id, ar.name AS artist_name, al.id AS album_id, t.genre,
+                       t.year, al.year AS album_year, t.duration_ms, (al.cover_path IS NOT NULL) AS has_cover,
+                       EXISTS (SELECT 1 FROM favorites f WHERE f.user_id = :user AND f.track_key = t.track_key
+                               AND f.deleted = 0) AS favorite
+                FROM visible_tracks t
+                JOIN artists ar ON ar.id = t.artist_id
+                JOIN albums al ON al.id = t.album_id
+                ORDER BY t.id
+                """)
+                .param("user", userId)
+                .query((rs, n) -> new LibraryTrack(rs.getLong("id"), rs.getString("track_key"), rs.getLong("artist_id"),
+                        rs.getString("artist_name"), rs.getLong("album_id"), rs.getString("genre"),
+                        integer(rs, "year"), integer(rs, "album_year"), rs.getLong("duration_ms"),
+                        rs.getBoolean("has_cover"), rs.getBoolean("favorite")))
+                .list();
+    }
+
+    List<AlbumSummaryDto> albumsByIds(Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql(ALBUM_SELECT + " WHERE al.id IN (:ids)" + ALBUM_GROUP).param("ids", ids)
+                .query(ALBUM_MAPPER).list();
+    }
+
     List<Long> existingTrackIds(Collection<Long> ids) {
         if (ids.isEmpty()) {
             return List.of();

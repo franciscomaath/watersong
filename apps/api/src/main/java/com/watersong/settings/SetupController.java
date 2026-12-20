@@ -50,6 +50,7 @@ class SetupController {
             @NotBlank(message = "obrigatório")
             @Pattern(regexp = "[a-z0-9._-]{3,32}", message = "use 3 a 32 letras minúsculas, números, ponto, hífen ou _") String username,
             @Size(max = 60, message = "no máximo 60 caracteres") String displayName,
+            @tools.jackson.databind.annotation.JsonDeserialize(using = com.watersong.common.StrictTextDeserializer.class)
             @Pattern(regexp = "\\d{4}", message = "o PIN deve ter exatamente 4 dígitos") String pin) {
     }
 

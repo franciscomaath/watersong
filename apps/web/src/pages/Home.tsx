@@ -1,12 +1,33 @@
-import { useMe, useAlbums, useArtists, usePlaylists, useRecentPlays, useFavorites } from '../api/queries'
-import { AlbumCard, ArtistCard, PlaylistCard } from '../components/Cards'
+import { useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { albumQuery, useDiscoverHome, useMe, useAlbums, useArtists, usePlaylists, useRecentPlays, useFavorites } from '../api/queries'
+import { AlbumCard, ArtistCard, PlaylistCard, PlaylistMosaic } from '../components/Cards'
 import { Cover } from '../components/Cover'
 import { Icon } from '../components/Icons'
 import { playable, UNAVAILABLE_COPY } from '../lib/unavailable'
 import { ScanPanel } from '../components/ScanPanel'
 import { TLink } from '../components/TLink'
 import { PALETTE } from '../lib/palette'
-import { usePlayer } from '../player/store'
+import { usePlayer, type RadioFilter } from '../player/store'
+import type { AlbumSummaryDto } from '../api/types'
+
+/** "Anos 60" até "Anos 90", depois "2000s", "2010s", "2020s". */
+function decadeLabel(d: number) {
+  return d >= 2000 ? `${d}s` : `Anos ${String(d).slice(-2)}`
+}
+
+function MixCard({ title, sub, albums, onPlay, busy }: { title: string; sub: string; albums: AlbumSummaryDto[]; onPlay: () => void; busy: boolean }) {
+  const urls = albums.map((a) => a.coverUrl).filter((u): u is string => !!u)
+  return (
+    <div className="card rise">
+      <button type="button" disabled={busy} aria-label={`Tocar rádio: ${title}`} onClick={onPlay} className="block w-full min-w-0 text-left">
+        <PlaylistMosaic urls={urls} className="cd-cv w-full rounded-lg" />
+        <span className="mt-2 block truncate font-bold">{title}</span>
+        <span className="block truncate text-sm text-muted">{sub}</span>
+      </button>
+    </div>
+  )
+}
 
 function greeting() {
   const h = new Date().getHours()
@@ -23,6 +44,22 @@ export default function Home() {
   const playlists = usePlaylists()
   const favs = useFavorites()
   const playQueue = usePlayer((s) => s.playQueue)
+  const startRadio = usePlayer((s) => s.startRadio)
+  const discover = useDiscoverHome()
+  const qc = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const [radioMsg, setRadioMsg] = useState<string | null>(null)
+  const radio = (f: Partial<RadioFilter> = {}) => {
+    setBusy(true)
+    setRadioMsg(null)
+    startRadio(f)
+      .then((ok) => ok || setRadioMsg('Não encontrei músicas para essa seleção.'))
+      .catch(() => setRadioMsg('Não foi possível iniciar agora. Tente de novo.'))
+      .finally(() => setBusy(false))
+  }
+  const d = discover.data
+  const featured = d?.featured ?? null
+  const playAlbum = (id: number) => void qc.fetchQuery(albumQuery(id)).then((a) => playQueue(a.tracks, 0, 'album'))
   const recents = recent.data ?? []
   const tracks = playable(recents)
   const heroItem = recents[0]
@@ -35,6 +72,32 @@ export default function Home() {
         <p className="text-sm text-muted">{greeting()}</p>
         <h1 className="text-3xl font-extrabold tracking-tight desk:text-4xl">{me?.displayName ?? ''}</h1>
       </header>
+
+      {albums.isSuccess && albums.data.items.length > 0 && (
+        <div>
+          <button type="button" disabled={busy} onClick={() => radio()} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-water px-5 font-bold text-on-water disabled:opacity-60">
+            <Icon name="shuf" />Tocar tudo no aleatório
+          </button>
+          {radioMsg && <p role="status" className="mt-2 text-sm text-muted">{radioMsg}</p>}
+        </div>
+      )}
+
+      {featured && recents.length === 0 && recent.isSuccess && (
+        <section aria-labelledby="start-h">
+          <H2 id="start-h">Comece por aqui</H2>
+          <div className="relative overflow-hidden rounded-2xl" style={{ '--h1': h1, '--h2': h2, background: 'linear-gradient(120deg, color-mix(in srgb, var(--h1) 70%, var(--s2)), var(--s2))' } as React.CSSProperties}>
+            <div className="hero-glow" aria-hidden="true" />
+            <button type="button" aria-label={`Comece por aqui: tocar ${featured.title}`} onClick={() => playAlbum(featured.id)} className="relative flex w-full items-center gap-5 p-4 text-left desk:p-6">
+              <Cover hero coverUrl={featured.coverUrl} size={300} className="h-24 w-24 rounded-xl shadow-2xl desk:h-40 desk:w-40" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-2xl font-extrabold tracking-tight desk:text-4xl">{featured.title}</span>
+                <span className="block truncate text-muted">{featured.artist.name}{featured.year ? ` · ${featured.year}` : ''}</span>
+              </span>
+              <span aria-hidden="true" className="play-big shrink-0 bg-water text-on-water"><Icon name="play" /></span>
+            </button>
+          </div>
+        </section>
+      )}
 
       {heroItem && !hero && (
         <section aria-labelledby="continue-h">
@@ -86,6 +149,34 @@ export default function Home() {
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {featured && recents.length > 0 && (
+        <section aria-labelledby="day-h">
+          <H2 id="day-h">Álbum do dia</H2>
+          <div className="row"><AlbumCard album={featured} /></div>
+        </section>
+      )}
+
+      {d && d.genres.length > 0 && (
+        <section aria-labelledby="gen-h">
+          <H2 id="gen-h">Por gênero</H2>
+          <div className="row">{d.genres.map((g) => <MixCard key={g.name} title={g.name} sub={`${g.trackCount} faixas`} albums={g.albums} busy={busy} onPlay={() => radio({ genre: g.name })} />)}</div>
+        </section>
+      )}
+
+      {d && d.decades.length > 0 && (
+        <section aria-labelledby="dec-h">
+          <H2 id="dec-h">Por década</H2>
+          <div className="row">{d.decades.map((x) => <MixCard key={x.decade} title={decadeLabel(x.decade)} sub={`${x.trackCount} faixas`} albums={x.albums} busy={busy} onPlay={() => radio({ decade: x.decade })} />)}</div>
+        </section>
+      )}
+
+      {d && d.rediscover.length > 0 && (
+        <section aria-labelledby="red-h">
+          <H2 id="red-h">Redescubra</H2>
+          <div className="row">{d.rediscover.map((a) => <AlbumCard key={a.id} album={a} />)}</div>
         </section>
       )}
 
