@@ -7,10 +7,10 @@ const enc = encodeURIComponent
 /** Implementação HTTP: fala com `/api/**` do app Windows (mesma origem). */
 export const httpDataSource: DataSource = {
   me: () => api.get('/me'),
-  login: (body) => api.post('/auth/login', body),
   logout: () => api.post('/auth/logout'),
   profiles: () => api.get('/auth/profiles'),
-  selectProfile: (userId) => api.post('/auth/select', { userId }),
+  selectProfile: (userId, pin) => api.post('/auth/select', pin ? { userId, pin } : { userId }),
+  setProfilePin: (id, pin) => api.put(`/settings/profiles/${id}/pin`, { pin }),
 
   setupState: () => api.get('/setup/state'),
   completeSetup: (body) => api.post('/setup', body),

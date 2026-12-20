@@ -32,11 +32,12 @@ import type {
 export interface DataSource {
   // Sessão
   me(): Promise<UserDto>
-  login(body: { username: string; password: string }): Promise<UserDto>
   logout(): Promise<void>
   /** Só local: perfis para o seletor "Quem está ouvindo?" (sem senha). */
   profiles(): Promise<ProfileDto[]>
-  selectProfile(userId: string): Promise<UserDto>
+  selectProfile(userId: string, pin?: string | null): Promise<UserDto>
+  /** Define, troca ou tira (null) o PIN de um perfil. Só local. */
+  setProfilePin(id: string, pin: string | null): Promise<void>
 
   // Primeira execução e configurações (só locais)
   setupState(): Promise<SetupStateDto>
