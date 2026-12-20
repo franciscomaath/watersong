@@ -93,6 +93,9 @@ class FirstRunSetupTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors['profiles[1].username']").exists())
                 .andExpect(jsonPath("$.errors['profiles[1].pin']").exists());
+        // PIN como número JSON é recusado, igual ao PUT do PIN (BUG-021)
+        setup(LOCAL, body(rootsJson(), "[{\"username\":\"carla\",\"pin\":1234}]"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors['profiles[0].pin']").exists());
         setup(LOCAL, body(rootsJson(), "[{\"username\":\"ab\",\"pin\":\"123456\"}]"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors['profiles[0].username']").exists());
         setup(LOCAL, body(rootsJson(), "[" + ana + "," + ana + "]"))

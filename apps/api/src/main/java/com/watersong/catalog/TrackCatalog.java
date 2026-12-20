@@ -36,6 +36,20 @@ public class TrackCatalog {
         return Optional.ofNullable(tracks(userId, List.of(id)).get(id));
     }
 
+    /** Todas as faixas visíveis, por id (ordem estável), com o favorito do usuário. */
+    public List<LibraryTrack> library(String userId) {
+        return repository.library(userId);
+    }
+
+    /** Resumo dos álbuns pedidos (só os que têm faixa visível). */
+    public Map<Long, AlbumSummaryDto> albums(Collection<Long> ids) {
+        Map<Long, AlbumSummaryDto> result = new LinkedHashMap<>();
+        for (AlbumSummaryDto album : repository.albumsByIds(new HashSet<>(ids))) {
+            result.put(album.id(), album);
+        }
+        return result;
+    }
+
     /** Dos ids recebidos, os que existem. */
     public Set<Long> existing(Collection<Long> ids) {
         return new HashSet<>(repository.existingTrackIds(new HashSet<>(ids)));
