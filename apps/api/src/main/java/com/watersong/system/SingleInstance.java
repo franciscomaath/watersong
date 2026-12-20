@@ -13,6 +13,8 @@ import java.util.Optional;
 /** Instância única: trava de arquivo em {@code <dados>/instance.lock}; a porta fica em {@code instance.port}. */
 public final class SingleInstance implements AutoCloseable {
 
+    static final String QUIT_FILE = "instance.quit";
+
     private final FileChannel channel;
     private final FileLock lock;
     private final Path portFile;
@@ -41,14 +43,50 @@ public final class SingleInstance implements AutoCloseable {
         }
     }
 
+    /** Linha 1: porta; linha 2: identidade da compilação (para a próxima instância saber se é a mesma). */
     public void publishPort(int port) throws IOException {
-        Files.writeString(portFile, Integer.toString(port), StandardCharsets.UTF_8);
+        Files.writeString(portFile, port + "\n" + BuildInfo.identity(), StandardCharsets.UTF_8);
+    }
+
+    /** Identidade da instância em execução; vazio se ela é antiga (2.0.0) e não publicou. */
+    public static Optional<String> runningIdentity(Path dataDir) {
+        try {
+            String[] lines = Files.readString(dataDir.resolve("instance.port")).split("\\R");
+            return lines.length > 1 && !lines[1].isBlank() ? Optional.of(lines[1].trim()) : Optional.empty();
+        } catch (IOException e) {
+            return Optional.empty();
+        }
+    }
+
+    /** Pede à instância em execução que saia (ela vigia este arquivo). Só a pasta de dados do usuário. */
+    public static void requestShutdown(Path dataDir) throws IOException {
+        Files.writeString(dataDir.resolve(QUIT_FILE), "quit", StandardCharsets.UTF_8);
+    }
+
+    /** Vigia o pedido de saída de uma instância mais nova (atualização) e chama {@code onRequest}. */
+    public void watchForShutdown(Runnable onRequest, long pollMillis) {
+        Path quit = portFile.resolveSibling(QUIT_FILE);
+        Thread watcher = new Thread(() -> {
+            try {
+                while (true) {
+                    if (Files.deleteIfExists(quit)) {
+                        onRequest.run();
+                        return;
+                    }
+                    Thread.sleep(pollMillis);
+                }
+            } catch (IOException | InterruptedException e) {
+                // parou
+            }
+        }, "watersong-quit-watcher");
+        watcher.setDaemon(true);
+        watcher.start();
     }
 
     /** Porta da instância que já está rodando, se ela a publicou. */
     public static Optional<Integer> runningPort(Path dataDir) {
         try {
-            return Optional.of(Integer.parseInt(Files.readString(dataDir.resolve("instance.port")).trim()));
+            return Optional.of(Integer.parseInt(Files.readString(dataDir.resolve("instance.port")).split("\\R")[0].trim()));
         } catch (IOException | NumberFormatException e) {
             return Optional.empty();
         }
@@ -58,6 +96,7 @@ public final class SingleInstance implements AutoCloseable {
     public void close() throws IOException {
         try {
             Files.deleteIfExists(portFile);
+            Files.deleteIfExists(portFile.resolveSibling(QUIT_FILE));
         } finally {
             try {
                 lock.release();

@@ -30,7 +30,8 @@ public class AwtTray implements TraySupport {
     @Override
     public synchronized void install(Runnable open, Runnable scanNow, Runnable quit) {
         if (GraphicsEnvironment.isHeadless() || !SystemTray.isSupported()) {
-            log.warn("Bandeja do sistema indisponível");
+            log.warn("Bandeja do sistema indisponível (headless={}, suportada={})", GraphicsEnvironment.isHeadless(),
+                    !GraphicsEnvironment.isHeadless() && SystemTray.isSupported());
             return;
         }
         PopupMenu menu = new PopupMenu();

@@ -47,6 +47,7 @@ class DesktopShell {
         holder.get().ifPresent(instance -> {
             try {
                 instance.publishPort(port);
+                instance.watchForShutdown(this::quit, 1000);
             } catch (IOException e) {
                 log.warn("Não foi possível publicar a porta: {}", e.getMessage());
             }
