@@ -21,8 +21,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** Primeira execução: banco novo, sem perfis semeados. */
-@SpringBootTest(properties = {"watersong.users[0].username=", "watersong.users[0].password=",
-        "watersong.users[1].username=", "watersong.users[1].password="})
+@SpringBootTest(properties = {"watersong.users[0].username=", "watersong.users[0].pin=",
+        "watersong.users[1].username=", "watersong.users[1].pin="})
 @AutoConfigureMockMvc
 class FirstRunSetupTest {
 
@@ -40,6 +40,8 @@ class FirstRunSetupTest {
 
     @Autowired
     MockMvc mvc;
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private static final String LOCAL = "localhost:8090";
     private static final Path LIBRARY = DATA.resolve("musicas");
@@ -77,21 +79,21 @@ class FirstRunSetupTest {
         mvc.perform(get("/api/settings/roots").header("Host", "meu-pc.ts.net")).andExpect(status().isForbidden());
         mvc.perform(get("/api/me")).andExpect(status().isUnauthorized());
 
-        String ana = "{\"username\":\"ana\",\"displayName\":\"Ana Maria\",\"password\":\"senha-ana\"}";
-        String beto = "{\"username\":\"beto\",\"password\":\"senha-beto\"}";
+        String ana = "{\"username\":\"ana\",\"displayName\":\"Ana Maria\",\"pin\":\"1234\"}";
+        String beto = "{\"username\":\"beto\"}";
 
         // validação por campo (400 com errors)
         setup(LOCAL, body(rootsJson(), "[]")).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.profiles").exists());
         setup(LOCAL, body("[]", "[" + ana + "]")).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.roots").exists());
-        setup(LOCAL, body(rootsJson(), "[" + ana + "," + beto + ",{\"username\":\"cida\",\"password\":\"senha-cida\"}]"))
+        setup(LOCAL, body(rootsJson(), "[" + ana + "," + beto + ",{\"username\":\"cida\",\"pin\":\"5678\"}]"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.profiles").exists());
-        setup(LOCAL, body(rootsJson(), "[" + ana + ",{\"username\":\"Beto\",\"password\":\"abc\"}]"))
+        setup(LOCAL, body(rootsJson(), "[" + ana + ",{\"username\":\"Beto\",\"pin\":\"abc\"}]"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors['profiles[1].username']").exists())
-                .andExpect(jsonPath("$.errors['profiles[1].password']").exists());
-        setup(LOCAL, body(rootsJson(), "[{\"username\":\"ab\",\"password\":\"123456\"}]"))
+                .andExpect(jsonPath("$.errors['profiles[1].pin']").exists());
+        setup(LOCAL, body(rootsJson(), "[{\"username\":\"ab\",\"pin\":\"123456\"}]"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors['profiles[0].username']").exists());
         setup(LOCAL, body(rootsJson(), "[" + ana + "," + ana + "]"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors['profiles[1].username']").exists());
@@ -128,11 +130,11 @@ class FirstRunSetupTest {
 
         // agora é preciso sessão, e o setup não repete
         mvc.perform(get("/api/settings/roots").header("Host", LOCAL)).andExpect(status().isUnauthorized());
-        setup(LOCAL, body(rootsJson(), "[{\"username\":\"zeca\",\"password\":\"abcdef\"}]"))
+        setup(LOCAL, body(rootsJson(), "[{\"username\":\"zeca\",\"pin\":\"4321\"}]"))
                 .andExpect(status().isConflict());
-        var login = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"ana\",\"password\":\"senha-ana\"}"))
-                .andExpect(status().isOk()).andReturn();
-        assertThat(login.getResponse().getCookie("SESSION")).isNotNull();
+        // ana tem PIN, mas o acesso local nunca pede
+        assertThat(com.watersong.support.Sessions.login(mvc, "ana")).isNotNull();
+        assertThat(jdbc.queryForObject("SELECT pin_hash FROM users WHERE username = 'ana'", String.class)).startsWith("$2");
+        assertThat(jdbc.queryForObject("SELECT pin_hash FROM users WHERE username = 'beto'", String.class)).isNull();
     }
 }

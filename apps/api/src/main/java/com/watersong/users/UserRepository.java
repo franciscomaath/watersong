@@ -1,6 +1,7 @@
 package com.watersong.users;
 
 import com.watersong.common.Ids;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -16,25 +17,38 @@ class UserRepository {
     }
 
     Optional<AuthenticatedUser> findByUsername(String username) {
-        return jdbc.sql("SELECT id, username, display_name, password_hash FROM users WHERE username = :u")
+        return jdbc.sql("SELECT id, username, display_name FROM users WHERE username = :u")
                 .param("u", username)
                 .query((rs, n) -> new AuthenticatedUser(rs.getString("id"), rs.getString("username"),
-                        rs.getString("display_name"), rs.getString("password_hash")))
+                        rs.getString("display_name")))
                 .optional();
     }
 
-    java.util.List<AuthenticatedUser> list() {
-        return jdbc.sql("SELECT id, username, display_name, password_hash FROM users ORDER BY id")
-                .query((rs, n) -> new AuthenticatedUser(rs.getString("id"), rs.getString("username"),
-                        rs.getString("display_name"), null))
+    /** Perfis na ordem de criação (o id é UUIDv7, ordenável no tempo). */
+    List<ProfileInfo> list() {
+        return jdbc.sql("SELECT id, username, display_name, pin_hash IS NOT NULL AS has_pin FROM users ORDER BY id")
+                .query((rs, n) -> new ProfileInfo(rs.getString("id"), rs.getString("username"),
+                        rs.getString("display_name"), rs.getInt("has_pin") != 0))
                 .list();
     }
 
     Optional<AuthenticatedUser> findById(String id) {
         return jdbc.sql("SELECT id, username, display_name FROM users WHERE id = :id").param("id", id)
                 .query((rs, n) -> new AuthenticatedUser(rs.getString("id"), rs.getString("username"),
-                        rs.getString("display_name"), null))
+                        rs.getString("display_name")))
                 .optional();
+    }
+
+    /** Hash do PIN; vazio se o perfil não tem PIN (ou não existe). */
+    Optional<String> pinHash(String id) {
+        return jdbc.sql("SELECT pin_hash FROM users WHERE id = :id AND pin_hash IS NOT NULL").param("id", id)
+                .query(String.class).optional();
+    }
+
+    /** @return {@code false} se o perfil não existe */
+    boolean setPin(String id, String pinHash) {
+        return jdbc.sql("UPDATE users SET pin_hash = :h WHERE id = :id").param("h", pinHash).param("id", id)
+                .update() > 0;
     }
 
     long count() {
@@ -46,14 +60,14 @@ class UserRepository {
                 .query(Long.class).single() > 0;
     }
 
-    /** Cria o perfil, ou atualiza senha e nome se o {@code username} já existe (o id não muda). */
-    void upsert(String username, String passwordHash, String displayName) {
+    /** Cria o perfil, ou atualiza PIN e nome se o {@code username} já existe (o id não muda). */
+    void upsert(String username, String pinHash, String displayName) {
         jdbc.sql("""
-                INSERT INTO users (id, username, password_hash, display_name) VALUES (:id, :u, :h, :d)
-                ON CONFLICT (username) DO UPDATE SET password_hash = excluded.password_hash,
+                INSERT INTO users (id, username, pin_hash, display_name) VALUES (:id, :u, :h, :d)
+                ON CONFLICT (username) DO UPDATE SET pin_hash = excluded.pin_hash,
                                                     display_name = excluded.display_name
                 """)
-                .param("id", Ids.uuidV7()).param("u", username).param("h", passwordHash).param("d", displayName)
+                .param("id", Ids.uuidV7()).param("u", username).param("h", pinHash).param("d", displayName)
                 .update();
     }
 }

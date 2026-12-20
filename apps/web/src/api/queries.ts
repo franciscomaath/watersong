@@ -34,15 +34,6 @@ export function useMe() {
   })
 }
 
-export function useLogin() {
-  return useMutation({
-    mutationFn: (body: { username: string; password: string }) => dataSource.login(body),
-    onSuccess: (user) => {
-      queryClient.setQueryData(meKey, user)
-    },
-  })
-}
-
 /** Resultado de GET /api/setup/state: `remote` = 403 (acesso de fora, sem Configurações). */
 export type SetupInfo = { remote: true } | { remote: false; state: SetupStateDto }
 
@@ -66,19 +57,27 @@ export function useSetupState() {
   })
 }
 
-/** Perfis do seletor (só local). Falha = cai no formulário de senha. */
-export function useProfiles(enabled: boolean) {
+/** Perfis do seletor (local e remoto). */
+export function useProfiles() {
   return useQuery({
-    queryKey: ['auth', 'profiles'],
-    enabled,
+    queryKey: profilesKey,
     retry: false,
     queryFn: () => dataSource.profiles(),
   })
 }
 
+export const profilesKey = ['auth', 'profiles'] as const
+
+export function useSetProfilePin() {
+  return useMutation({
+    mutationFn: (v: { id: string; pin: string | null }) => dataSource.setProfilePin(v.id, v.pin),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: profilesKey }),
+  })
+}
+
 export function useSelectProfile() {
   return useMutation({
-    mutationFn: (userId: string) => dataSource.selectProfile(userId),
+    mutationFn: (v: { userId: string; pin?: string | null }) => dataSource.selectProfile(v.userId, v.pin),
     onSuccess: (user) => {
       queryClient.setQueryData(meKey, user)
     },
