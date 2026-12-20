@@ -56,7 +56,8 @@ try {
         Write-Host '==> Build do apps/api (sem testes; os testes rodam antes do merge em main)'
         Push-Location $Api
         try {
-            .\mvnw.cmd -q -DskipTests package
+            # -Pweb embute apps/web/dist em BOOT-INF/classes/static (sem ele o app abre com 404)
+            .\mvnw.cmd -q -Pweb -DskipTests clean package
             if ($LASTEXITCODE -ne 0) { throw 'mvnw package falhou' }
         } finally { Pop-Location }
     }
@@ -65,6 +66,13 @@ try {
         Where-Object { $_.Name -notmatch 'sources|javadoc|plain' } |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if (-not $Jar) { throw 'Jar não encontrado em apps\api\target. Rode sem -SkipBuild.' }
+
+    # Trava: o jar precisa trazer a tela, senão o app instalado só mostra um 404.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($Jar.FullName)
+    try { $hasIndex = [bool]($zip.Entries | Where-Object { $_.FullName -eq 'BOOT-INF/classes/static/index.html' }) }
+    finally { $zip.Dispose() }
+    if (-not $hasIndex) { throw "O jar $($Jar.Name) não tem static/index.html (build do apps/web). Rode sem -SkipBuild." }
 
     # 2. Pasta de entrada do jpackage (só o jar)
     if (Test-Path $InDir) { Remove-Item -Recurse -Force $InDir }
