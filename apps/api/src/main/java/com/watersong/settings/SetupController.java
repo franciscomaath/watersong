@@ -50,7 +50,7 @@ class SetupController {
             @NotBlank(message = "obrigatório")
             @Pattern(regexp = "[a-z0-9._-]{3,32}", message = "use 3 a 32 letras minúsculas, números, ponto, hífen ou _") String username,
             @Size(max = 60, message = "no máximo 60 caracteres") String displayName,
-            @NotBlank(message = "obrigatório") @Size(min = 6, max = 100, message = "de 6 a 100 caracteres") String password) {
+            @Pattern(regexp = "\\d{4}", message = "o PIN deve ter exatamente 4 dígitos") String pin) {
     }
 
     record SetupRequest(
@@ -110,7 +110,7 @@ class SetupController {
             for (ProfileRequest p : body.profiles()) {
                 String displayName = p.displayName() == null || p.displayName().isBlank()
                         ? p.username() : p.displayName().trim();
-                users.add(accounts.create(p.username(), displayName, p.password()));
+                users.add(accounts.create(p.username(), displayName, p.pin()));
             }
             setup.markCompleted();
             return users;

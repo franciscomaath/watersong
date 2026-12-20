@@ -16,7 +16,7 @@ public class SessionStarter {
     private final SecurityContextRepository contextRepository = new HttpSessionSecurityContextRepository();
 
     public void start(AuthenticatedUser user, HttpServletRequest request, HttpServletResponse response) {
-        AuthenticatedUser safe = user.withoutPassword();
+        AuthenticatedUser safe = user;
         // novo id de sessão a cada login (evita fixação de sessão)
         if (request.getSession(false) != null) {
             request.changeSessionId();

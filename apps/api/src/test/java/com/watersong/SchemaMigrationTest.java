@@ -49,7 +49,7 @@ class SchemaMigrationTest extends ApiTest {
 
     @Test
     void rejectsUnknownPlaySource() {
-        jdbc.update("INSERT INTO users (id, username, password_hash, display_name) VALUES ('u-x', 'zz', 'h', 'Z') ON CONFLICT DO NOTHING");
+        jdbc.update("INSERT INTO users (id, username, display_name) VALUES ('u-x', 'zz', 'Z') ON CONFLICT DO NOTHING");
         try {
             assertThatThrownBy(() -> jdbc.update("""
                     INSERT INTO plays (id, user_id, track_key, title, artist_name, started_at, source, updated_at, device_id)
@@ -62,7 +62,7 @@ class SchemaMigrationTest extends ApiTest {
 
     @Test
     void duplicateFavoriteKeyPerUserIsRejected() {
-        jdbc.update("INSERT INTO users (id, username, password_hash, display_name) VALUES ('u-f', 'ff', 'h', 'F')");
+        jdbc.update("INSERT INTO users (id, username, display_name) VALUES ('u-f', 'ff', 'F')");
         try {
             String sql = """
                     INSERT INTO favorites (id, user_id, track_key, title, artist_name, created_at, updated_at, device_id)

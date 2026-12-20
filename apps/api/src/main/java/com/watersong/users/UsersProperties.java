@@ -4,7 +4,7 @@ import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * Os perfis vêm da configuração: {@code WATERSONG_USERS_0_USERNAME}, {@code _PASSWORD},
+ * Os perfis vêm da configuração: {@code WATERSONG_USERS_0_USERNAME}, {@code _PIN},
  * {@code _DISPLAY_NAME} (e o mesmo com {@code _1_}).
  */
 @ConfigurationProperties("watersong")
@@ -14,6 +14,6 @@ public record UsersProperties(List<UserSeed> users) {
         users = users == null ? List.of() : users;
     }
 
-    public record UserSeed(String username, String password, String displayName) {
+    public record UserSeed(String username, String pin, String displayName) {
     }
 }
