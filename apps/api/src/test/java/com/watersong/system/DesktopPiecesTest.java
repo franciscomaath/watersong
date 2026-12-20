@@ -92,4 +92,44 @@ class DesktopPiecesTest {
         assertThat(AwtTray.MENU_LABELS).containsExactly("Abrir Watersong", "Ler biblioteca agora",
                 "Sincronizar agora", "Sair");
     }
+
+    @Test
+    void sameBuildKeepsTheRunningInstance() throws Exception {
+        Path dir = tmp();
+        try (SingleInstance first = SingleInstance.acquire(dir).orElseThrow()) {
+            first.publishPort(8123);
+            assertThat(SingleInstance.runningIdentity(dir)).contains(BuildInfo.identity());
+            assertThat(Bootstrap.takeOverIfOutdated(dir, BuildInfo.identity(), 200)).isEmpty();
+            assertThat(dir.resolve("instance.quit")).doesNotExist(); // não pediu para sair
+        }
+    }
+
+    @Test
+    void newerBuildAsksTheOldInstanceToQuitAndTakesOver() throws Exception {
+        Path dir = tmp();
+        SingleInstance old = SingleInstance.acquire(dir).orElseThrow();
+        old.publishPort(8123);
+        java.util.concurrent.atomic.AtomicBoolean asked = new java.util.concurrent.atomic.AtomicBoolean();
+        old.watchForShutdown(() -> {
+            asked.set(true);
+            try {
+                old.close(); // o app antigo sai e solta a trava
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        }, 50);
+        try (SingleInstance fresh = Bootstrap.takeOverIfOutdated(dir, "9.9.9@outra", 5000).orElse(null)) {
+            assertThat(asked).isTrue();
+            assertThat(fresh).isNotNull();
+        }
+    }
+
+    @Test
+    void oldInstanceThatNeverExitsIsLeftAloneAfterTheWait() throws Exception {
+        Path dir = tmp();
+        try (SingleInstance old = SingleInstance.acquire(dir).orElseThrow()) {
+            old.publishPort(8123); // sem vigia: simula a 2.0.0, que não entende o pedido
+            assertThat(Bootstrap.takeOverIfOutdated(dir, "9.9.9@outra", 600)).isEmpty();
+        }
+    }
 }
