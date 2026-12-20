@@ -11,7 +11,7 @@ import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
-/** Seletor de perfil local, sem senha (contrato §3.1): só no próprio computador. */
+/** Seletor de perfil (contrato §3.1): local sem PIN; o PIN remoto fica em PinSelectTest. */
 class ProfilesTest extends ApiTest {
 
     private static final String LOCAL = "localhost:8090";
@@ -29,8 +29,8 @@ class ProfilesTest extends ApiTest {
                 .andExpect(jsonPath("$[0].displayName").value("Ana"))
                 .andExpect(jsonPath("$[0].id").value(idOf("ana")))
                 .andExpect(jsonPath("$[1].username").value("beto"))
-                .andExpect(jsonPath("$[0].password").doesNotExist())
-                .andExpect(jsonPath("$[0].passwordHash").doesNotExist());
+                .andExpect(jsonPath("$[0].hasPin").value(false))
+                .andExpect(jsonPath("$[0].pinHash").doesNotExist());
     }
 
     @Test
@@ -68,37 +68,18 @@ class ProfilesTest extends ApiTest {
     }
 
     @Test
-    void remoteAccessIsForbiddenBeforeAnythingElse() throws Exception {
+    void profilesAndSelectAreOpenRemotelyToo() throws Exception {
         String select = "{\"userId\":\"" + idOf("ana") + "\"}";
-        // Host de fora (ex.: celular pelo Tailscale)
-        mvc.perform(get("/api/auth/profiles").header("Host", "meu-pc.tail1234.ts.net"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.detail").value("Disponível só no próprio computador"))
-                .andExpect(jsonPath("$.instance").value("/api/auth/profiles"));
+        mvc.perform(get("/api/auth/profiles").header("Host", "meu-pc.tail1234.ts.net")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2));
         mvc.perform(post("/api/auth/select").header("Host", "meu-pc.tail1234.ts.net")
-                .contentType(MediaType.APPLICATION_JSON).content(select)).andExpect(status().isForbidden());
-        // o tailscale serve chega por 127.0.0.1: o Host é local, mas há cabeçalhos de proxy
-        String[][] proxy = {{"X-Forwarded-For", "100.64.0.9"}, {"X-Forwarded-Host", "x.ts.net"},
-                {"X-Forwarded-Proto", "https"}, {"Forwarded", "for=100.64.0.9"}, {"Tailscale-User-Login", "a@b.c"},
-                {"tailscale-user-name", "A"}};
-        for (String[] header : proxy) {
-            mvc.perform(get("/api/auth/profiles").header("Host", LOCAL).header(header[0], header[1]))
-                    .andExpect(status().isForbidden());
-            var attempt = mvc.perform(post("/api/auth/select").header("Host", LOCAL).header(header[0], header[1])
-                            .contentType(MediaType.APPLICATION_JSON).content(select))
-                    .andExpect(status().isForbidden()).andReturn();
-            assertThat(attempt.getResponse().getCookie("SESSION")).as(header[0]).isNull();
-        }
-        // grafias diferentes da rota continuam protegidas
-        mvc.perform(get("/api/AUTH/Profiles").header("Host", "x.ts.net")).andExpect(status().isForbidden());
-        mvc.perform(get("/api/auth/%70rofiles").header("Host", "x.ts.net")).andExpect(status().isForbidden());
-    }
-
-    @Test
-    void passwordLoginKeepsWorkingForRemoteAccess() throws Exception {
-        mvc.perform(post("/api/auth/login").header("Host", "meu-pc.ts.net").header("X-Forwarded-For", "100.64.0.9")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"ana\",\"password\":\"senha-ana\"}"))
+                .contentType(MediaType.APPLICATION_JSON).content(select))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.localAccess").value(false));
+        // o tailscale serve chega por 127.0.0.1 com cabeçalhos de proxy: também é remoto, mas não proibido
+        mvc.perform(get("/api/auth/profiles").header("Host", LOCAL).header("X-Forwarded-For", "100.64.0.9"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/auth/select").header("Host", LOCAL).header("Tailscale-User-Login", "a@b.c")
+                .contentType(MediaType.APPLICATION_JSON).content(select))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.localAccess").value(false));
     }
 }

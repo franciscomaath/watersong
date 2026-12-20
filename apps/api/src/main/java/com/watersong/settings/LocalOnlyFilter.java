@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Guarda das rotas só locais (contrato §1.1): {@code /api/settings/**}, {@code /api/setup/**}, {@code /api/auth/profiles} e {@code /api/auth/select} só respondem
+ * Guarda das rotas só locais (contrato §1.1): {@code /api/settings/**} e {@code /api/setup/**} só respondem
  * quando o Host é localhost/127.0.0.1 e não há cabeçalho de proxy. Roda antes do Spring Security, então a
  * resposta é 403 mesmo sem sessão (nunca 401 primeiro).
  */
@@ -81,9 +81,6 @@ class LocalOnlyFilter extends OncePerRequestFilter {
         }
         List<String> segments = new ArrayList<>(parts);
         String second = segments.get(1);
-        if (second.equals("auth") && segments.size() >= 3) {
-            return segments.get(2).equals("profiles") || segments.get(2).equals("select");
-        }
         return second.equals("settings") || second.equals("setup");
     }
 }

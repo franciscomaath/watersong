@@ -239,7 +239,7 @@ class RootsApiTest extends ApiTest {
         mvc.perform(get("/api/setup/state").header("Host", HOST)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.completed").value(true));
         mvc.perform(post("/api/setup").header("Host", HOST).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"roots\":[{\"path\":\"C:\\\\x\"}],\"profiles\":[{\"username\":\"novo\",\"password\":\"abcdef\"}]}"))
+                        .content("{\"roots\":[{\"path\":\"C:\\\\x\"}],\"profiles\":[{\"username\":\"novo\",\"pin\":\"4321\"}]}"))
                 .andExpect(status().isConflict());
     }
 }

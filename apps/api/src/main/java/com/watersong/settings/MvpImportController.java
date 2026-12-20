@@ -93,8 +93,8 @@ class MvpImportController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Os dados do MVP já foram importados");
         }
         Map<String, AuthenticatedUser> profiles = new LinkedHashMap<>();
-        for (AuthenticatedUser u : accounts.profiles()) {
-            profiles.put(u.username().toLowerCase(Locale.ROOT), u);
+        for (com.watersong.users.ProfileInfo u : accounts.profiles()) {
+            profiles.put(u.username().toLowerCase(Locale.ROOT), accounts.find(u.username()).orElseThrow());
         }
         Plan plan = Plan.build(body, profiles);
         String deviceId = settings.deviceId();
