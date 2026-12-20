@@ -2,6 +2,7 @@ package com.watersong;
 
 import com.watersong.system.AppWindow;
 import com.watersong.system.Bootstrap;
+import com.watersong.system.BuildInfo;
 import com.watersong.system.EdgeAppWindow;
 import com.watersong.system.SingleInstance;
 import com.watersong.system.SingleInstanceHolder;
@@ -33,7 +34,12 @@ public class WatersongApplication {
             if (Arrays.asList(args).contains("--background")) {
                 System.setProperty("watersong.desktop.open-window", "false");
             }
+            // Spring Boot liga o modo headless por padrão e a bandeja some (BUG-018)
+            System.setProperty("java.awt.headless", "false");
             Optional<SingleInstance> instance = SingleInstance.acquire(dataDir);
+            if (instance.isEmpty()) { // outra versão rodando (atualização): pede que saia e assume (BUG-019)
+                instance = Bootstrap.takeOverIfOutdated(dataDir, BuildInfo.identity(), 10_000);
+            }
             if (instance.isEmpty()) { // já está rodando: só traz a janela dele
                 AppWindow window = new EdgeAppWindow();
                 if (!Arrays.asList(args).contains("--background")) {
