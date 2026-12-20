@@ -15,15 +15,34 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "watersong.fake-system", havingValue = "false")
 class WindowsFolderPicker implements FolderPicker {
 
-    private static final String SCRIPT = """
+    /**
+     * O diálogo precisa de um dono visível e "sempre no topo": sem isso o Windows o abre atrás da janela do Edge.
+     * O dono é uma janela de 1x1 px, transparente e fora da barra de tarefas, trazida para a frente (com o truque
+     * da tecla Alt, que libera o SetForegroundWindow para um processo em segundo plano) antes do diálogo abrir.
+     */
+    static final String SCRIPT = """
             [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
             Add-Type -AssemblyName System.Windows.Forms
+            Add-Type -Namespace Ws -Name Native -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h); [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, System.UIntPtr e);'
             $owner = New-Object System.Windows.Forms.Form
             $owner.TopMost = $true
+            $owner.ShowInTaskbar = $false
+            $owner.FormBorderStyle = 'None'
+            $owner.Opacity = 0
+            $owner.Size = New-Object System.Drawing.Size(1, 1)
+            $owner.StartPosition = 'CenterScreen'
+            $owner.Show()
+            [Ws.Native]::keybd_event(0x12, 0, 0, [System.UIntPtr]::Zero)
+            [Ws.Native]::keybd_event(0x12, 0, 2, [System.UIntPtr]::Zero)
+            [void][Ws.Native]::SetForegroundWindow($owner.Handle)
+            $owner.Activate()
+            $owner.Focus() | Out-Null
             $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
             $dialog.Description = 'Escolha a pasta com as suas músicas'
             $dialog.ShowNewFolderButton = $false
-            if ($dialog.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dialog.SelectedPath }
+            try {
+                if ($dialog.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dialog.SelectedPath }
+            } finally { $owner.Close() }
             """;
 
     private final AtomicBoolean open = new AtomicBoolean();

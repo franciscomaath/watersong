@@ -66,8 +66,22 @@ public class AwtTray implements TraySupport {
         }
     }
 
-    /** Ícone simples (gota azul) desenhado em código; o instalador pode trocar por um .ico próprio. */
-    private static BufferedImage image() {
+    /** Ícone do app (/static/icons/icon-192.png do build web); sem ele, uma gota desenhada em código. */
+    static BufferedImage image() {
+        try (java.io.InputStream in = AwtTray.class.getResourceAsStream("/static/icons/icon-192.png")) {
+            if (in != null) {
+                BufferedImage loaded = javax.imageio.ImageIO.read(in);
+                if (loaded != null) {
+                    return loaded;
+                }
+            }
+        } catch (java.io.IOException e) {
+            log.debug("Ícone do app indisponível, usando o desenhado: {}", e.getMessage());
+        }
+        return drawnDrop();
+    }
+
+    static BufferedImage drawnDrop() {
         BufferedImage image = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
         java.awt.Graphics2D g = image.createGraphics();
         g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
