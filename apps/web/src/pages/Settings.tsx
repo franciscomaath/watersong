@@ -4,6 +4,8 @@ import { ApiError } from '../api/client'
 import {
   invalidateCatalog,
   useImportMvp,
+  useProfiles,
+  useSetProfilePin,
   useMe,
   useRootActions,
   useRoots,
@@ -12,7 +14,7 @@ import {
   useSystemSettings,
   useUpdateSystem,
 } from '../api/queries'
-import type { MvpExport, RootDto } from '../api/types'
+import type { MvpExport, ProfileDto, RootDto } from '../api/types'
 import { AddFolder } from '../components/AddFolder'
 import { errorText, fieldCls } from '../lib/forms'
 import { Dialog } from '../components/Dialog'
@@ -226,6 +228,75 @@ function Sync() {
   )
 }
 
+function Profiles() {
+  const profiles = useProfiles()
+  const [editing, setEditing] = useState<ProfileDto | null>(null)
+  const [done, setDone] = useState<string | null>(null)
+  const setPin = useSetProfilePin()
+
+  return (
+    <section aria-labelledby="prof-h" className={card}>
+      <h2 id="prof-h" className={h2}>Perfis</h2>
+      <p className="text-sm text-muted">O PIN de 4 dígitos é pedido só quando alguém abre o Watersong pelo celular.</p>
+      <Status query={profiles}>
+        <ul className="flex flex-col gap-2">
+          {profiles.data?.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center gap-3 rounded-lg bg-panel p-3">
+              <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-water font-extrabold text-on-water">{p.displayName[0]?.toUpperCase()}</span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-bold">{p.displayName}</p>
+                <p className="text-sm text-muted">{p.hasPin ? 'Com PIN' : 'Sem PIN'}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" aria-label={`${p.hasPin ? 'Trocar PIN' : 'Definir PIN'} de ${p.displayName}`} className={`${pill} bg-raised`} onClick={() => { setDone(null); setPin.reset(); setEditing(p) }}>
+                  {p.hasPin ? 'Trocar PIN' : 'Definir PIN'}
+                </button>
+                {p.hasPin && (
+                  <button type="button" aria-label={`Tirar PIN de ${p.displayName}`} disabled={setPin.isPending} className={`${pill} bg-raised`} onClick={() => setPin.mutate({ id: p.id, pin: null }, { onSuccess: () => setDone(`PIN de ${p.displayName} removido.`) })}>
+                    Tirar PIN
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Status>
+      {done && <p role="status" className="text-sm">{done}</p>}
+      {!editing && setPin.isError && <p role="alert" className="text-sm text-red-400">{errorText(setPin.error, 'Não foi possível salvar o PIN.')}</p>}
+      {editing && <PinDialog profile={editing} onClose={() => setEditing(null)} onSaved={() => setDone(`PIN de ${editing.displayName} salvo.`)} />}
+    </section>
+  )
+}
+
+function PinDialog({ profile, onClose, onSaved }: { profile: ProfileDto; onClose: () => void; onSaved: () => void }) {
+  const setPin = useSetProfilePin()
+  const [pin, setValue] = useState('')
+  const [touched, setTouched] = useState(false)
+  const valid = /^\d{4}$/.test(pin)
+
+  return (
+    <Dialog title={`${profile.hasPin ? 'Trocar' : 'Definir'} PIN de ${profile.displayName}`} onClose={onClose}>
+      <form
+        noValidate
+        className="flex flex-col gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          setTouched(true)
+          if (valid) setPin.mutate({ id: profile.id, pin }, { onSuccess: () => { onSaved(); onClose() } })
+        }}
+      >
+        <label className="flex flex-col gap-1 text-sm text-muted">
+          Novo PIN (4 dígitos)
+          <input className={fieldCls} style={{ fontSize: 16 }} type="password" inputMode="numeric" pattern="[0-9]*" maxLength={4} autoComplete="off" autoFocus value={pin} onChange={(e) => setValue(e.target.value.replace(/\D/g, '').slice(0, 4))} aria-invalid={touched && !valid} />
+        </label>
+        {touched && !valid && <p role="alert" className="text-sm text-red-400">O PIN tem exatamente 4 dígitos.</p>}
+        {setPin.isError && <p role="alert" className="text-sm text-red-400">{errorText(setPin.error, 'Não foi possível salvar o PIN.')}</p>}
+        <button type="submit" disabled={setPin.isPending} className={`${pill} justify-center bg-water text-on-water`}>{setPin.isPending ? 'Salvando…' : 'Salvar PIN'}</button>
+      </form>
+    </Dialog>
+  )
+}
+
 export default function Settings() {
   const { data: me } = useMe()
   // Acesso de fora (celular): sem Configurações.
@@ -234,6 +305,7 @@ export default function Settings() {
     <div className="flex flex-col gap-4 px-4 pb-8 desk:px-6">
       <h1 className="text-3xl font-extrabold tracking-tight">Configurações</h1>
       <Roots />
+      <Profiles />
       <System />
       <ImportMvp />
       <Sync />

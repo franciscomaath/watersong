@@ -8,16 +8,16 @@ import { Icon, Logo } from '../components/Icons'
 import { errorText, fieldCls } from '../lib/forms'
 import { useWizard } from '../lib/wizard'
 
-type Profile = { username: string; displayName: string; password: string }
+type Profile = { username: string; displayName: string; pin: string }
 const USERNAME = /^[a-z0-9._-]{3,32}$/
-const emptyProfile = (): Profile => ({ username: '', displayName: '', password: '' })
+const emptyProfile = (): Profile => ({ username: '', displayName: '', pin: '' })
 const btn = 'inline-flex h-12 items-center justify-center gap-2 rounded-full px-6 font-bold disabled:opacity-60'
 
 function profileErrors(p: Profile): Record<string, string> {
   const e: Record<string, string> = {}
   if (!p.displayName.trim()) e.displayName = 'Informe o nome.'
   if (!USERNAME.test(p.username)) e.username = 'Use de 3 a 32 letras minúsculas, números, ponto, hífen ou _.'
-  if (p.password.length < 6) e.password = 'A senha precisa de pelo menos 6 caracteres.'
+  if (p.pin !== '' && !/^\d{4}$/.test(p.pin)) e.pin = 'O PIN tem exatamente 4 dígitos.'
   return e
 }
 
@@ -52,7 +52,7 @@ export default function Setup() {
     if (new Set(profiles.map((p) => p.username)).size !== profiles.length) return
     const body: SetupRequest = {
       roots: roots.map((path) => ({ path, label: null })),
-      profiles: profiles.map((p) => ({ username: p.username, displayName: p.displayName.trim(), password: p.password })),
+      profiles: profiles.map((p) => ({ username: p.username, displayName: p.displayName.trim(), pin: p.pin === '' ? null : p.pin })),
     }
     complete.mutate(body, { onSuccess: () => setStep(2) })
   }
@@ -88,7 +88,7 @@ export default function Setup() {
       {step === 1 && (
         <form onSubmit={submit} noValidate className="flex flex-col gap-4" aria-labelledby="s1">
           <h2 id="s1" className="text-xl font-extrabold">Quem vai ouvir?</h2>
-          <p className="text-muted">Crie 1 ou 2 perfis. Favoritos e playlists são separados por perfil. A senha vale para entrar pelo celular.</p>
+          <p className="text-muted">Crie 1 ou 2 perfis. Favoritos e playlists são separados por perfil. O PIN é opcional e protege a entrada pelo celular.</p>
           {profiles.map((p, i) => {
             const errs = touched ? profileErrors(p) : {}
             const set = (patch: Partial<Profile>) => setProfiles(profiles.map((x, j) => (j === i ? { ...x, ...patch } : x)))
@@ -104,9 +104,10 @@ export default function Setup() {
                   <input className={fieldCls} autoCapitalize="none" autoComplete="off" value={p.username} onChange={(e) => set({ username: e.target.value })} aria-invalid={!!errs.username} />
                   {(errs.username ?? srv('username')) && <span role="alert" className="text-red-400">{errs.username ?? srv('username')}</span>}
                 </label>
-                <label className="flex flex-col gap-1 text-sm text-muted">Senha
-                  <input className={fieldCls} type="password" autoComplete="new-password" value={p.password} onChange={(e) => set({ password: e.target.value })} aria-invalid={!!errs.password} />
-                  {(errs.password ?? srv('password')) && <span role="alert" className="text-red-400">{errs.password ?? srv('password')}</span>}
+                <label className="flex flex-col gap-1 text-sm text-muted">PIN (opcional)
+                  <input className={fieldCls} style={{ fontSize: 16 }} type="password" inputMode="numeric" pattern="[0-9]*" maxLength={4} autoComplete="off" value={p.pin} onChange={(e) => set({ pin: e.target.value.replace(/\D/g, '').slice(0, 4) })} aria-invalid={!!(errs.pin ?? srv('pin'))} aria-describedby={`pin-h-${i}`} />
+                  <span id={`pin-h-${i}`}>Pedido só quando você abrir pelo celular. Deixe vazio para entrar sem PIN.</span>
+                  {(errs.pin ?? srv('pin')) && <span role="alert" className="text-red-400">{errs.pin ?? srv('pin')}</span>}
                 </label>
                 {i === 1 && <button type="button" className="min-h-11 self-start text-sm font-semibold text-accent underline" onClick={() => setProfiles([profiles[0]!])}>Remover este perfil</button>}
               </fieldset>

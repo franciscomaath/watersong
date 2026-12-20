@@ -135,7 +135,7 @@ export type SetupStateDto = { completed: boolean; hasRoots: boolean; hasProfiles
 
 export type SetupRequest = {
   roots: { path: string; label: string | null }[]
-  profiles: { username: string; displayName: string; password: string }[]
+  profiles: { username: string; displayName: string; pin: string | null }[]
 }
 
 export type SetupResultDto = { user: UserDto; scan: ScanStatusDto }
@@ -151,7 +151,7 @@ export type SyncStatusDto = {
   nextAttemptAt: string | null
 }
 
-export type ProfileDto = { id: string; username: string; displayName: string }
+export type ProfileDto = { id: string; username: string; displayName: string; hasPin: boolean }
 
 /** Arquivo gerado por scripts/export-mvp.ps1; enviado como veio. */
 export type MvpExport = { format: 'watersong-mvp-export'; version: 1 } & Record<string, unknown>

@@ -26,11 +26,14 @@ import type {
 
 const remote = () => localStorage.getItem('mock-remote') === '1'
 const profiles: ProfileDto[] = [
-  { id: '01940f3a-7c2e-7b4d-9a51-2f6c0e8d1a22', username: 'francisco', displayName: 'Francisco' },
-  { id: '01940f3a-7c2e-7b4d-9a51-2f6c0e8d1a23', username: 'pai', displayName: 'Pai' },
+  { id: '01940f3a-7c2e-7b4d-9a51-2f6c0e8d1a22', username: 'francisco', displayName: 'Francisco', hasPin: true },
+  { id: '01940f3a-7c2e-7b4d-9a51-2f6c0e8d1a23', username: 'pai', displayName: 'Pai', hasPin: false },
 ]
+/** PIN de cada perfil (mock: francisco = 1234). Erros seguidos no remoto: 5 = bloqueio de 5 min. */
+const pins = new Map<string, string>([[profiles[0]!.id, '1234']])
+const pinFails = new Map<string, number>()
 let currentProfile: ProfileDto = profiles[0]!
-const userDto = (): UserDto => ({ ...currentProfile, localAccess: !remote() })
+const userDto = (): UserDto => ({ id: currentProfile.id, username: currentProfile.username, displayName: currentProfile.displayName, localAccess: !remote() })
 let logged = localStorage.getItem('mock-session') === '1'
 let setupDone = localStorage.getItem('mock-setup') !== '0'
 const uuid = () => crypto.randomUUID()
@@ -249,6 +252,17 @@ const settingsHandlers = [
     if (body.format !== 'watersong-mvp-export' || body.version !== 1) return badRequest('Formato inválido')
     return HttpResponse.json({ imported: { favorites: 12, playlists: 2, playlistItems: 30, plays: 140 }, skippedUsers: [] })
   })),
+  http.put('/api/settings/profiles/:id/pin', localGuard(async ({ request, params }) => {
+    const p = profiles.find((x) => x.id === params.id)
+    if (!p) return notFound()
+    const { pin } = (await request.json()) as { pin: string | null }
+    if (pin != null && !/^\d{4}$/.test(pin)) return badRequest('PIN deve ter 4 dígitos')
+    if (pin == null) pins.delete(p.id)
+    else pins.set(p.id, pin)
+    p.hasPin = pin != null
+    pinFails.delete(p.id)
+    return noContent()
+  })),
   http.get('/api/sync/status', guard(() => HttpResponse.json(sync))),
   http.get('/api/setup/state', localOpen(() => HttpResponse.json({ completed: setupDone, hasRoots: roots.length > 0, hasProfiles: true }))),
   http.post('/api/setup', localOpen(async ({ request }) => {
@@ -257,14 +271,19 @@ const settingsHandlers = [
     const errors: Record<string, string> = {}
     body.profiles.forEach((p, i) => {
       if (!/^[a-z0-9._-]{3,32}$/.test(p.username)) errors[`profiles[${i}].username`] = 'usuário inválido'
-      if (p.password.length < 6) errors[`profiles[${i}].password`] = 'senha curta demais'
+      if (p.pin != null && !/^\d{4}$/.test(p.pin)) errors[`profiles[${i}].pin`] = 'PIN deve ter 4 dígitos'
     })
     body.roots.forEach((r, i) => { if (!/^[a-zA-Z]:[\\/]/.test(r.path)) errors[`roots[${i}].path`] = 'caminho inválido' })
     if (Object.keys(errors).length) return badRequest('Dados inválidos', errors)
     roots.length = 0
     body.roots.forEach((r) => roots.push({ id: nextRoot++, path: r.path, label: r.label ?? r.path.split(/[\\/]/).filter(Boolean).pop()!, enabled: true, status: 'online', lastScanAt: null, trackCount: 0 }))
     profiles.length = 0
-    body.profiles.forEach((p) => profiles.push({ id: uuid(), username: p.username, displayName: p.displayName }))
+    pins.clear()
+    body.profiles.forEach((p) => {
+      const id = uuid()
+      profiles.push({ id, username: p.username, displayName: p.displayName, hasPin: !!p.pin })
+      if (p.pin) pins.set(id, p.pin)
+    })
     currentProfile = profiles[0]!
     setupDone = true
     localStorage.setItem('mock-setup', '1')
@@ -364,26 +383,24 @@ const catalogHandlers = [
 ]
 
 export const handlers = [
-  http.post('/api/auth/login', async ({ request }) => {
-    const body = (await request.json()) as { username?: string; password?: string }
-    if (!body.username || !body.password) return HttpResponse.json({ status: 400 }, { status: 400 })
-    const p = profiles.find((x) => x.username === body.username)
-    if (!p || body.password !== 'watersong') return unauthorized()
+  http.get('/api/auth/profiles', () => HttpResponse.json(profiles)),
+  http.post('/api/auth/select', async ({ request }) => {
+    const { userId, pin } = (await request.json()) as { userId?: string; pin?: string }
+    const p = profiles.find((x) => x.id === userId)
+    if (!p) return notFound()
+    if (remote() && pins.has(p.id)) {
+      if ((pinFails.get(p.id) ?? 0) >= 5) return HttpResponse.json({ status: 429, title: 'Too Many Requests', detail: 'Muitas tentativas' }, { status: 429, headers: { 'Retry-After': '300' } })
+      if (pin !== pins.get(p.id)) {
+        pinFails.set(p.id, (pinFails.get(p.id) ?? 0) + 1)
+        return HttpResponse.json({ status: 401, title: 'Unauthorized', detail: 'PIN incorreto' }, { status: 401 })
+      }
+      pinFails.delete(p.id)
+    }
     currentProfile = p
     logged = true
     localStorage.setItem('mock-session', '1')
     return HttpResponse.json(userDto())
   }),
-  http.get('/api/auth/profiles', localOpen(() => HttpResponse.json(profiles))),
-  http.post('/api/auth/select', localOpen(async ({ request }) => {
-    const { userId } = (await request.json()) as { userId?: string }
-    const p = profiles.find((x) => x.id === userId)
-    if (!p) return notFound()
-    currentProfile = p
-    logged = true
-    localStorage.setItem('mock-session', '1')
-    return HttpResponse.json(userDto())
-  })),
   http.post('/api/auth/logout', () => {
     logged = false
     localStorage.removeItem('mock-session')
