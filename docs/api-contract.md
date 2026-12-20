@@ -412,7 +412,7 @@ Na etapa 1 essas rotas existem só como `GET /api/sync/status` com `state: "disa
 Etapa 1.5 (decisão do Francisco, 2026-12-20). Só regras simples sobre a biblioteca, sem aprendizado. Só entram faixas visíveis (pastas online e habilitadas).
 
 **Normalização usada nas duas rotas**
-- **Gênero:** o campo `genre` da faixa é dividido em `;`, `/` e `,`; cada parte sem espaços nas pontas. Agrupa sem diferença de maiúsculas e acentos ("Rock", "rock", "Róck" = um gênero). Nome exibido = a grafia mais comum. Ignora parte vazia e parte só com números ou parênteses (códigos ID3 como `(17)`).
+- **Gênero:** o campo `genre` da faixa é dividido em `;` e `,` (**não** em `/`: a biblioteca real usa nomes como "Rap/Hip Hop", "Axé/Forró" e "Filmes/Games"; ajuste de 2026-12-20); cada parte sem espaços nas pontas. Agrupa sem diferença de maiúsculas e acentos ("Rock", "rock", "Róck" = um gênero). Nome exibido = a grafia mais comum. Ignora parte vazia e parte só com números ou parênteses (códigos ID3 como `(17)`).
 - **Década:** ano da faixa; se não houver, o do álbum. Vale de 1900 até o ano atual + 1; fora disso, sem década. `1987` → `1980`.
 - **Pulou:** play com `playedMs` < 30000 **e** < 50% de `durationMs` (sem duração: só o limite de 30 s).
 
@@ -446,9 +446,9 @@ Etapa 1.5 (decisão do Francisco, 2026-12-20). Só regras simples sobre a biblio
 
 Como escolhe (cada chamada sorteia de novo; não é determinístico):
 1. Candidatas = faixas visíveis, menos as excluídas, menos as **puladas 2 vezes ou mais pelo perfil nos últimos 30 dias** (essas só voltam se não sobrar outra).
-2. Pontos por candidata, comparando com as sementes: mesmo artista **+3**, mesmo gênero **+2**, mesma década **+1**, favorita do perfil **+1**, tocada 3 vezes ou mais (sem pular) nos últimos 90 dias **+0,5**. Base **1** para todas.
+2. Pontos por candidata, comparando com as sementes: mesmo artista **+3**, mesmo gênero **+3**, mesma década **+1**, favorita do perfil **+1**, tocada 3 vezes ou mais (sem pular) nos últimos 90 dias **+0,5**. Base **0,25** para todas. *(Ajuste de 2026-12-20, medido na biblioteca real: com base 1 e gênero +2, só ~15% das sugestões saíam do mesmo gênero.)*
 3. Sorteio ponderado pelos pontos.
-4. Variedade: no máximo **30%** da resposta do mesmo artista das sementes, e **nunca o mesmo artista duas vezes seguidas** (contando a última semente) quando houver outro.
+4. Variedade: no máximo **30%** da resposta do mesmo artista das sementes; **no máximo 3 faixas de qualquer outro artista** por resposta; e **nunca o mesmo artista duas vezes seguidas** (contando a última semente) quando houver outro.
 - Sem sementes e sem filtro = "Tocar tudo no aleatório": a biblioteca toda, favoritas com peso 2, mesma regra de variedade.
 - Plays tocados a partir da rádio usam `source: "queue"` (§3.5).
 

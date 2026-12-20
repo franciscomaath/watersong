@@ -9,7 +9,8 @@ class TagsTest {
 
     @Test
     void genreSplitsOnSeparatorsAndFoldsCaseAndAccents() {
-        assertThat(Tags.genres("Rock; Pop / MPB, Samba")).containsOnlyKeys("rock", "pop", "mpb", "samba");
+        assertThat(Tags.genres("Rock; Pop, MPB, Samba")).containsOnlyKeys("rock", "pop", "mpb", "samba");
+        assertThat(Tags.genres("Rap/Hip Hop; Axé/Forró")).containsOnlyKeys("rap/hip hop", "axe/forro");
         assertThat(Tags.genres("Róck").keySet()).containsExactly("rock");
         assertThat(Tags.genres("  Bossa Nova  ")).containsEntry("bossa nova", "Bossa Nova");
     }
