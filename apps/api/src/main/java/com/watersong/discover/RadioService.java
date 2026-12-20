@@ -22,6 +22,8 @@ import org.springframework.stereotype.Service;
 class RadioService {
 
     static final double ARTIST_SHARE = 0.30;
+    /** Máximo de faixas de qualquer outro artista numa resposta. */
+    static final int OTHER_ARTIST_MAX = 3;
     private static final long DAY = 86_400_000L;
 
     private final TrackCatalog catalog;
@@ -100,12 +102,12 @@ class RadioService {
             if (plain) {
                 weight = t.favorite() ? 2 : 1;
             } else {
-                weight = 1;
+                weight = 0.25;
                 if (seedArtists.contains(t.artistId())) {
                     weight += 3;
                 }
                 if (genreKeys.stream().anyMatch(seedGenres::contains)) {
-                    weight += 2;
+                    weight += 3;
                 }
                 if (d != null && seedDecades.contains(d)) {
                     weight += 1;
@@ -150,7 +152,7 @@ class RadioService {
         private final RandomGenerator random;
         private final int cap;
         private Long lastArtist;
-        private int seedArtistCount;
+        private final Map<Long, Integer> counts = new HashMap<>();
 
         Picker(RandomGenerator random, int cap, Long lastArtist) {
             this.random = random;
@@ -179,9 +181,7 @@ class RadioService {
                 remaining.remove(chosen);
                 out.add(chosen.track());
                 lastArtist = chosen.track().artistId();
-                if (chosen.seedArtist()) {
-                    seedArtistCount++;
-                }
+                counts.merge(chosen.track().artistId(), 1, Integer::sum);
             }
             return out;
         }
@@ -189,11 +189,10 @@ class RadioService {
         /** Aplica as regras de variedade; só relaxa quando não sobra outra opção. */
         private List<Candidate> eligible(List<Candidate> remaining) {
             List<Candidate> list = remaining;
-            if (seedArtistCount >= cap) {
-                List<Candidate> others = list.stream().filter(c -> !c.seedArtist()).toList();
-                if (!others.isEmpty()) {
-                    list = others;
-                }
+            List<Candidate> withinCaps = list.stream().filter(c -> counts.getOrDefault(c.track().artistId(), 0)
+                    < (c.seedArtist() ? cap : OTHER_ARTIST_MAX)).toList();
+            if (!withinCaps.isEmpty()) {
+                list = withinCaps;
             }
             if (lastArtist != null) {
                 List<Candidate> different = list.stream().filter(c -> c.track().artistId() != lastArtist).toList();
