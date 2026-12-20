@@ -51,6 +51,15 @@ Para cada passo marque ✅ ou ❌. Se der ❌: grave a tela (Central de Controle
 22. [ ] Deixar um álbum inteiro (30+ min) tocando com a tela bloqueada. Não parou no meio.
 23. [ ] Depois de 30 min parado, abrir o app: continua logado.
 
+## G. Início vivo e tocagem infinita (etapa 1.5)
+Com uma versão da `main @ 86ddb2a` ou mais nova e uma biblioteca de verdade (vários gêneros e décadas).
+24. [ ] Início no iPhone: "Comece por aqui" (perfil sem nada tocado) ou "Álbum do dia", **Tocar tudo no aleatório**, e as linhas **Por gênero**, **Por década** e **Redescubra**, que **deslizam para o lado com o dedo** sem a página inteira andar para os lados. Os cartões são fáceis de tocar.
+25. [ ] Tocar num **gênero**: toca faixas daquele gênero. **Tocar tudo no aleatório**: começa na hora.
+26. [ ] Agora tocando → o interruptor **"Continuar com músicas parecidas"** aparece e responde ao toque. A lista "A seguir" mostra **"inclui sugestões"** quando há faixas sugeridas.
+27. [ ] **O mais importante:** tocar um álbum curto (ou ir para a penúltima faixa), **bloquear a tela** e esperar o álbum acabar. A música **continua sozinha** com as sugestões, sem desbloquear. Na tela bloqueada, título e capa mudam para a faixa sugerida.
+28. [ ] Com a tela bloqueada, já nas sugestões: **Próxima faixa** pula para outra sugestão e a música não para. Ficar ~10 minutos bloqueado: novas sugestões continuam entrando (a fila não acaba).
+29. [ ] Desligar o interruptor, tocar um álbum até o fim com a tela bloqueada: a música **para** no fim do álbum. Religar.
+
 ## Resultado para o Tech Lead
 Modelo/iOS: ______  ·  Rede: Tailscale / Wi-Fi  ·  Data: ______
 Passos com ❌ (número + o que aconteceu): ______

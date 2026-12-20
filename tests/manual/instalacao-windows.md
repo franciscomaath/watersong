@@ -78,6 +78,18 @@ Pré-requisito: o `tailscale serve` apontando para a porta do app novo (o Tech L
 43. [ ] Uma faixa que só existe no HD: com o HD desligado, no iPhone ela aparece como "não está neste aparelho" nos favoritos/playlists.
 44. [ ] Depois, rodar o roteiro `tests/manual/iphone.md` (tela bloqueada e controles) contra o app novo.
 
+## H. Início vivo e tocagem infinita (etapa 1.5)
+Use uma versão gerada a partir da `main @ 86ddb2a` ou mais nova, com uma biblioteca de verdade com vários gêneros e décadas (a sua, ou a pasta `C:\Users\francisco\Desktop\workspace\watersong\biblioteca`, com 916 faixas). Os testes automáticos já cobrem as regras; aqui é o "parece certo?" com músicas de verdade.
+45. [ ] Entrar com um perfil que **nunca tocou nada** (ex.: o perfil novo da parte F). O Início mostra **"Comece por aqui"** com um álbum que tem capa, o botão **"Tocar tudo no aleatório"** e as linhas **Por gênero**, **Por década** e **Redescubra**. Não aparece "Álbum do dia".
+46. [ ] As linhas fazem sentido: até 8 gêneros, sem nomes estranhos (números, "(17)", gêneros repetidos com acento ou maiúscula diferente). Um gênero com "/" no nome, como "Rap/Hip Hop", aparece **inteiro**, não partido em dois. Décadas da mais antiga para a mais nova (ex.: "Anos 80", "2000s"). Anote algum gênero ou década que parece errado: ______
+47. [ ] **Tocar tudo no aleatório**: começa a tocar na hora, e as primeiras 10 faixas não repetem o mesmo artista em seguida.
+48. [ ] Clicar num **gênero** (ex.: Rock): as faixas que tocam e a fila são **desse gênero**. Fazer o mesmo com uma **década**.
+49. [ ] Tocar um **álbum** a partir da 1ª faixa e pular até a última (ou esperar). Quando o álbum acaba, a música **continua sozinha** com faixas parecidas. Na **Fila** aparece a parte **"Sugestões"**, sem faixas repetidas do álbum. A primeira sugestão é de **outro artista**.
+50. [ ] As sugestões "combinam": a maioria é do mesmo gênero ou de artistas próximos, e nenhum artista aparece mais de 3 vezes no lote. Anote se parecer aleatório demais: ______
+51. [ ] Agora tocando (ou a Fila) → desligar **"Continuar com músicas parecidas"**. Tocar outro álbum até o fim: a música **para** no fim do álbum. Fechar e abrir o app: o interruptor continua **desligado**. Religar.
+52. [ ] **Repetir: fila** ligado + interruptor ligado: no fim do álbum ele **volta à 1ª faixa** (repetir manda); não entram sugestões. **Repetir: faixa**: a mesma faixa repete.
+53. [ ] No dia seguinte (ou depois de ouvir algumas faixas), o Início troca "Comece por aqui" por **"Álbum do dia"**, e o álbum do dia **não** é um que você ouviu nos últimos dias.
+
 ## Resultado para o Tech Lead
 Versão antiga → nova: ______ → ______  ·  PC / Área Restrita: ______  ·  Data: ______
 Passos com ❌ (número + o que aconteceu): ______

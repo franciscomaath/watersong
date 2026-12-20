@@ -1,5 +1,43 @@
 # Plano de testes do Watersong (QA)
 
+## v2, etapa 1.5: Início vivo e tocagem infinita (tarefa 16)
+
+Rodada: **20/12/2026**, `main @ 86ddb2a` (tarefas 14 e 15, BUG-021 e o ajuste do §3.10 de 0411098/6497577) mesclada em `test/qa`. Logs em `tests/.work/t16-*.txt`.
+- Contrato completo, com dados novos: **477 passaram, 0 falharam** → `t16-contract.txt`. Inclui o Descobrir (25 casos), a regressão de PIN e login (`00-auth`, `01-local-only`, `02-profiles`, `90-setup`) e o BUG-021, agora sem `test.fail`.
+- e2e com Vite, 1366px e 390px: **52 passaram, 0 falharam** → `t16-e2e.txt` (7 casos novos × 2 telas; `e2e/01-shell` cobre o PIN na tela).
+- Jar empacotado (`--packaged`): checagem da tela **12/12 OK** → `t16-jar-up.txt`; e2e contra a tela do jar **52/52** → `t16-e2e-packaged.txt`; contrato do Descobrir no jar **25/25** → `t16-c95-packaged.txt`.
+- Rodada anterior em `e104cb4` (regras antigas do §3.10): Descobrir 23/23, Início vivo 9/10 (o 1 era do teste: no celular o botão de repetir só existe no Agora tocando).
+
+Fixture nova: `npm run fixtures:discover` → `fixtures/library-discover/` (170 faixas de 2 s, 58 álbuns, tons do ffmpeg) + `fixtures/expected-discover.json`. Cobre:
+- 9 gêneros com ≥ 10 faixas (a API mostra 8; "Rap/Hip Hop", com 10, é o 9º);
+- "Rock"/"rock"/"Róck"; "Jazz; Blues / Soul" (divide no `;`, não no `/`); "Samba;;"; "(17)" e "1990" em FLAC;
+- Bossa Nova com 9 faixas e anos 1899/2099 (sem década); anos 60 com 9 e anos 70 com 10;
+- "Dona Dominante" (20 faixas de um artista); metade dos álbuns com capa.
+
+Cada teste sobe uma API própria com essa biblioteca e 2 perfis novos (`support/discover.ts`): contrato nas portas 8083 (e 8084 vazia); e2e na 8085, com um Vite extra na 5175 (ou a tela do jar no `--packaged`).
+
+`contract/95-discover-radio` (§3.10):
+- `discover/home`: 401 sem sessão; formato; data local; gêneros iguais ao oráculo (top 8, desempate pelo nome, grafia mais comum); normalização; até 12 álbuns por linha sem repetir; décadas ≥ 10 faixas em ordem; destaque com capa e fora do Redescubra; mesmo perfil/dia = mesma resposta, outro perfil = outro sorteio; remoto = local; biblioteca vazia → listas `[]` e `featured: null`; depois de tocar o destaque, ele muda e sai do Redescubra.
+- `radio/next`: 400 fora dos limites (6 sementes, 501 exclusões, limit 0/51/-1, década 1985/-10, chave nula); limites aceitos; padrão 20; sem repetir; excluídas e sementes nunca voltam; filtros de gênero (sem caixa/acento, `/` não divide) e de década devolvem exatamente as faixas certas; nunca o mesmo artista em seguida; ≤ floor(limit × 0,3) do artista das sementes; **≤ 3 de qualquer outro artista**; **mesmo gênero domina** (estatístico: ≥ 29% em 20 rodadas; simulação: regra nova ≈ 38%, antiga ≈ 19%); pulada 2× em 30 dias só entra no fim; remoto.
+
+`e2e/08-inicio-vivo` (1366px e 390px):
+- perfil novo: "Comece por aqui", "Tocar tudo no aleatório", linhas e botões certos, sem rolagem lateral, alvos acessíveis;
+- gênero e década iniciam a rádio filtrada;
+- álbum acaba e segue com "Sugestões" (semente, exclusões, outro artista em seguida, plays com `source: "queue"`);
+- chave desligada para no fim; religar salva no aparelho e volta a pedir;
+- repetir "fila" e repetir "faixa" têm prioridade (a rádio não é chamada);
+- com histórico: "Álbum do dia" no lugar de "Comece por aqui"; o perfil sem plays continua com "Comece por aqui".
+
+Manual: `manual/instalacao-windows.md` parte H (passos 45–53) e `manual/iphone.md` parte G (24–29, com a tela bloqueada entrando nas sugestões).
+
+| # | Critério (SPEC etapa 1.5) | Teste | Status |
+|---|---|---|---|
+| 1 | Perfil novo: destaque, "Tocar tudo no aleatório" e linha de gênero/década | `contract/95` (home), `e2e/08` perfil novo | ✅ |
+| 2 | Destaque e Redescubra iguais no mesmo dia e diferentes no outro | `contract/95` (mesmo dia; perfis diferentes sorteiam diferente) | ✅ mesmo dia · ⚠️ troca de dia só no manual (passo 53): a API não deixa mudar a data no teste |
+| 3 | Álbum até o fim com a chave ligada: segue, sem repetir faixa da fila, sem o mesmo artista em seguida | `contract/95` (variedade), `e2e/08` Sugestões | ✅ |
+| 4 | Chave desligada para; repetir "tudo"/"uma" tem prioridade | `e2e/08` | ✅ |
+| 5 | Igual no PC e no iPhone | `e2e/08` em 1366px e 390px | ✅ tela · ⚠️ iPhone real (`manual/iphone.md` G) |
+
 ## v2, etapa 1: critérios de pronto
 
 Última rodada: **20/12/2026**, `main @ caba493` (PIN na API e na tela d473d93, BUG-020, ícone, instalador 2.0.3) mesclada em `test/qa`. Logs em `tests/.work/v2-cab-*.txt`.
@@ -57,7 +95,7 @@ Testes (rodados em caba493, todos ✅ menos o BUG-021):
   - **bloqueio**: 5 erros → 429 com `Retry-After` entre 241 e 300, mesmo com outro cabeçalho; o PC e a Bia continuam entrando; o acerto zera; `PUT pin` zera;
   - **`PUT pin`**: definir, trocar e tirar; inválidos → 400 `errors.pin`; 404; sem sessão 401; remoto 403.
 - `contract/01-local-only`: o seletor saiu da lista de rotas só locais; `PUT …/pin` entrou. A sessão remota agora é aberta pelo seletor com PIN.
-- `contract/90-setup`: perfis com `pin`, validação do PIN, e no fim o acesso remoto com e sem PIN. O `pin` numérico (`1234` sem aspas) é aceito pelo setup (BUG-021).
+- `contract/90-setup`: perfis com `pin`, validação do PIN, e no fim o acesso remoto com e sem PIN. O `pin` numérico (`1234` sem aspas) era aceito pelo setup (BUG-021, corrigido e verificado em 86ddb2a).
 - `e2e/01-shell`:
   - no PC, o perfil com PIN entra sem campo de PIN;
   - pelo Tailscale, aparece o seletor, a Bia entra direto e não há Configurações;
@@ -84,7 +122,7 @@ Bugs v2:
 - Corrigidos e verificados: BUG-010, 011, 012, 014, 015 e 016.
 - BUG-013 (menu da bandeja): corrigido no código; falta conferir na tela, no passo 20 do roteiro manual.
 - BUG-017 (manifest do PWA com tipo errado no jar, Dev Back): ✅ corrigido em ef8f47b e verificado em caba493 (`check-front` 12/12; e2e do jar 38/38).
-- **Aberto:** [BUG-021](bugs/BUG-021-setup-aceita-pin-numerico.md). O setup aceita `pin` como número JSON, e o `PUT …/pin` recusa. Dev Back, severidade baixa; a tela não chega nisso.
+- [BUG-021](bugs/BUG-021-setup-aceita-pin-numerico.md) (setup aceitava `pin` numérico, Dev Back): ✅ corrigido em ad8baf7 e verificado em `main @ 86ddb2a` (400 `errors["profiles[0].pin"]`; `test.fail` retirado).
 - Relatados pelo Francisco na 2.0.x e acompanhados pelo TL:
   - BUG-018 (bandeja sem tela): corrigido na `main`.
   - BUG-019 (a versão antiga não fechava na atualização): corrigido na `main`; conferir no passo 4 do roteiro.
@@ -126,6 +164,7 @@ Legenda: ✅ passou · ❌ falhou (bug aberto) · ⚠️ manual pendente · ⏳ 
 cd tests
 npm ci && npx playwright install chromium
 npm run fixtures                     # recria tests/fixtures/library do zero (ffmpeg)
+npm run fixtures:discover            # recria tests/fixtures/library-discover (Início vivo e rádio)
 node scripts/qa-env.mjs lote [branches...]   # lote descartável qa/lote = main + branches (nunca no test/qa)
 node scripts/qa-env.mjs up           # Postgres 5434 + API 8081 + Vite 5174, banco zerado
 npx playwright test                  # contrato + e2e desktop (1366px) + e2e celular (390px)

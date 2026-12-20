@@ -3,7 +3,7 @@
 - **Responsável:** Dev Back (`apps/api`, validação do corpo do setup)
 - **Severidade:** baixa. A tela sempre manda o PIN como texto, então ninguém que usa o app chega nisso. O problema é a diferença de regra entre as rotas: o §3.1 e o §3.8 mostram o `pin` sempre como texto de 4 dígitos (`"1234"`) ou `null`. O `PUT /api/settings/profiles/{id}/pin` recusa um número com 400 `errors.pin`, mas o setup converte o número em texto e conclui a configuração.
 - **Lote do defeito:** `main` @ caba493
-- **Status:** aberto. O caso `contract/90-setup` "PIN número (BUG-021)" está marcado com `test.fail` e o Playwright avisa quando passar.
+- **Status:** ✅ corrigido (Dev Back, feat/api ad8baf7, na `main` desde e104cb4) e **verificado pelo QA em `main @ 86ddb2a`** (20/12/2026): setup com `pin: 1234` → 400 com `errors["profiles[0].pin"]` e nada é criado. O `test.fail` saiu; o caso "PIN número (BUG-021)" de `contract/90-setup` passou a ser regressão comum (`tests/.work/t16-contract.txt`, 477 de 477).
 
 ## Passos
 1. Com o dev-env, em `tests`: `node scripts/qa-env.mjs up --ref main`. Depois `npx playwright test --project=contract contract/90-setup.spec.ts`, que sobe uma API do zero na porta 8082, sem perfis.
