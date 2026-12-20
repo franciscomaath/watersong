@@ -3,7 +3,7 @@
 // Desktop usa o usuário 0 e celular o usuário 1: de quebra, um não pode ver os favoritos do outro.
 import { expect, test, type Page } from '@playwright/test';
 import { ensureScanned, loginAs, trackByTitle, type Track } from '../support/api';
-import { audioState, expectNoHorizontalScroll, isMobile, loginUi, trackAudio } from './helpers';
+import { audioState, expectNoHorizontalScroll, isMobile, selectProfileUi, trackAudio } from './helpers';
 
 type StreamHit = { status: number; range: string | undefined; contentRange: string | undefined; url: string };
 type PlayHit = { status: number; body: { trackId: number; source: string; playedMs: number; startedAt?: string } };
@@ -54,7 +54,7 @@ test('fluxo vertical completo', async ({ page }, info) => {
   const mobile = () => isMobile(page);
 
   await test.step('login', async () => {
-    await loginUi(page, who);
+    await selectProfileUi(page, who);
     await expectNoHorizontalScroll(page, 'início');
   });
 

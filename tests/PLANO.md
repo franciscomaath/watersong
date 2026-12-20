@@ -25,19 +25,71 @@ Resultado em `07b355e`:
 
 Rodada anterior (`fc9fee6`): contrato 359 ✓ / 6 ✗ / 61 não rodaram, e2e 32 ✓, track_key 74/75 → `v2-fc9-*.txt`.
 
+### Mudança de contrato: PIN no lugar da senha (`main @ fbd7e81`, 20/12/2026)
+Decisão do Francisco (§3.1): a senha saiu. Cada perfil tem um **PIN opcional de 4 dígitos**, pedido só no acesso remoto e só para o perfil que tem PIN.
+- `POST /api/auth/login` saiu.
+- O seletor (`GET /api/auth/profiles` com `hasPin`, `POST /api/auth/select {userId, pin}`) funciona no PC e pelo celular.
+- No PC o `pin` é ignorado e o acesso nunca é bloqueado.
+- Remoto: PIN errado → 401 "PIN incorreto". Depois de 5 erros seguidos → 429 + `Retry-After` por 5 minutos. O acerto zera a contagem.
+- Rota nova `PUT /api/settings/profiles/{id}/pin` (só no PC): 204, 400 fora de 4 dígitos, 404, e zera o bloqueio.
+- Setup aceita `pin` (null ou 4 dígitos). Seeds `WATERSONG_USERS_{n}_PIN`.
+
+Testes já preparados em `test/qa`, contra o contrato. A API e a tela ainda não têm o PIN: os testes só foram listados (`npx playwright test --list`, 484 testes, sem erro de sintaxe). Vão rodar quando o TL avisar que as branches do Dev Back e do Dev Front entraram na `main`.
+- `support/`: o login por senha saiu. `loginAs` usa o seletor e manda o PIN só no remoto. Helpers novos: `setPin`, `listProfiles`, `profileId`. `.env.qa` gera `WS_PIN0` (Ana com PIN; Bia sem).
+- `contract/00-auth`: `/api/auth/login` não abre mais sessão. `select` devolve 200 com cookie de 30 dias e sem segredo no corpo. PIN errado (remoto) → 401. Troca o id da sessão.
+- `contract/02-profiles` (reescrito):
+  - lista com `hasPin`, no PC e com os 13 cabeçalhos remotos do §1.1;
+  - no PC, entra sem PIN, ou com PIN errado/nulo;
+  - remoto, para cada cabeçalho: sem PIN → 401, com o certo → 200 com `localAccess:false`; PINs malformados; Bia entra direto; sessão remota → Configurações 403;
+  - **bloqueio**: 5 erros → 429 com `Retry-After` entre 241 e 300, mesmo com outro cabeçalho; o PC e a Bia continuam entrando; o acerto zera; `PUT pin` zera;
+  - **`PUT pin`**: definir, trocar e tirar; inválidos → 400 `errors.pin`; 404; sem sessão 401; remoto 403.
+- `contract/01-local-only`: o seletor saiu da lista de rotas só locais; `PUT …/pin` entrou. A sessão remota agora é aberta pelo seletor com PIN.
+- `contract/90-setup`: perfis com `pin`, validação do PIN, e no fim o acesso remoto com e sem PIN.
+- `e2e/01-shell`:
+  - no PC, o perfil com PIN entra sem campo de PIN;
+  - pelo Tailscale, aparece o seletor, a Bia entra direto e não há Configurações;
+  - a Ana pede o PIN: errado → alerta "PIN incorreto", certo → entra.
+  - O campo é achado por `getByLabel(/PIN/i)` (a confirmar com a tela do Dev Front).
+- `manual/instalacao-windows.md` refeito para o PC de verdade (Área Restrita agora opcional):
+  - atualizar 2.0.x sem desinstalar (BUG-019);
+  - ícone no Iniciar, no atalho e em Aplicativos;
+  - seletor de pasta na frente da janela (BUG-020);
+  - PIN no assistente, nas Configurações e no iPhone, incluindo o bloqueio.
+
 | # | Critério (SPEC etapa 1) | Automático | Teste | Status |
 |---|---|---|---|---|
-| 1 | Instala pelo .exe num Windows limpo sem Docker/Java, janela própria, assistente | não (o QA não executa o .exe) | `manual/instalacao-windows.md` A–C | ⚠️ manual |
+| 1 | Instala pelo .exe num Windows limpo sem Docker/Java, janela própria, assistente | não (o QA não executa o .exe) | `manual/instalacao-windows.md` A–D (PC) e F (Área Restrita, opcional) | ⚠️ manual (2.0.2 instalada pelo Francisco, a tela abre; BUG-020 aberto) |
 | 2 | Duas pastas lidas; desconectar uma esconde as faixas; reconectar sem reler tudo | API e tela | `contract/15-roots-offline`, `e2e/07-offline` | ✅ |
 | 3 | Busca `joao` → João, `coreteza` → Correnteza | API e tela | `contract/30-search`, `e2e/02-fluxo`, `e2e/05-busca-artista` | ✅ |
 | 4 | Favorito de faixa removida fica como "não está neste aparelho" | API e tela | `contract/15-roots-offline`, `e2e/07-offline` | ✅ |
-| 5 | Pelo Tailscale (iPhone), sem Configurações e `/api/settings/**` → 403 | API (cabeçalhos de proxy e Tailscale) e tela com `Tailscale-User-Login` | `contract/01-local-only`, `e2e/01-shell` | ✅ automático · ⚠️ iPhone real (`manual` G) |
-| 6 | Abrir duas vezes não cria duas instâncias; "Abrir com o Windows" liga e desliga | só a API de autostart | `contract/85-settings-system`, `manual` D–E | ⚠️ manual |
-| 7 | Critérios do MVP (player, stream, perfis) | API e tela | todo o contrato e o e2e, também contra a tela do jar | ✅ com Vite · ❌ no jar só o tipo do manifest do PWA (BUG-017, baixa) |
+| 5 | Pelo Tailscale (iPhone), sem Configurações e `/api/settings/**` → 403 | API (cabeçalhos de proxy e Tailscale) e tela com `Tailscale-User-Login` | `contract/01-local-only`, `contract/02-profiles`, `e2e/01-shell` | ✅ em ac8b491 · ⏳ casos de PIN aguardando a entrega · ⚠️ iPhone real (`manual` G) |
+| 6 | Abrir duas vezes não cria duas instâncias; "Abrir com o Windows" liga e desliga | só a API de autostart | `contract/85-settings-system`, `manual` A e E | ⚠️ manual |
+| 7 | Critérios do MVP (player, stream, perfis) | API e tela | todo o contrato e o e2e, também contra a tela do jar | ✅ com Vite em ac8b491 · ⏳ BUG-017 corrigido na `main`, a verificar na próxima regressão |
 
-Bugs v2: BUG-010, 011, 012, 014, 015 e 016 corrigidos e verificados. BUG-013 (menu da bandeja) corrigido no código; falta a conferência visual nos passos 18 e 18b do roteiro manual. **Aberto:** BUG-017 (manifest do PWA com tipo errado no jar, Dev Back).
+Bugs v2:
+- Corrigidos e verificados: BUG-010, 011, 012, 014, 015 e 016.
+- BUG-013 (menu da bandeja): corrigido no código; falta conferir na tela, no passo 20 do roteiro manual.
+- BUG-017 (manifest do PWA com tipo errado no jar, Dev Back): corrigido na `main` em ef8f47b; o QA verifica na próxima regressão com `--packaged`.
+- Relatados pelo Francisco na 2.0.x e acompanhados pelo TL:
+  - BUG-018 (bandeja sem tela): corrigido na `main`.
+  - BUG-019 (a versão antiga não fechava na atualização): corrigido na `main`; conferir no passo 4 do roteiro.
+  - BUG-020 (seletor de pasta abre atrás da janela): aberto com o Dev Back; conferir nos passos 12 e 31.
+  - Sem ícone no Iniciar: corrigido em fbd7e81; conferir nos passos 8 a 11.
 
-Pendente para o Francisco (`manual/instalacao-windows.md`): critério 1 (instalação, SmartScreen, assistente, seletor de pasta nativo), critério 5 no iPhone real pelo Tailscale, critério 6 (instância única, abrir com o Windows) e bandeja (passos 18 e 18b).
+**Próxima regressão completa:** só quando o TL avisar que as branches do Dev Back e do Dev Front estão na `main`. Ela inclui:
+- contrato, e2e e track_key;
+- os testes de PIN;
+- o jar empacotado (`--packaged`, `check-front` e o e2e contra a tela do jar).
+
+Pendente para o Francisco (`manual/instalacao-windows.md`):
+- critério 1;
+- atualização sem desinstalar;
+- ícone;
+- seletor de pasta;
+- PIN;
+- critério 5 no iPhone real;
+- critério 6;
+- bandeja.
 
 ## MVP (histórico)
 
@@ -63,7 +115,7 @@ node scripts/qa-env.mjs up           # Postgres 5434 + API 8081 + Vite 5174, ban
 npx playwright test                  # contrato + e2e desktop (1366px) + e2e celular (390px)
 node scripts/qa-env.mjs down
 ```
-Senhas de teste: geradas em `tests/.env.qa` (fora do git). Backend: `cd apps/api && ./mvnw test`.
+PIN de teste (v2): gerado em `tests/.env.qa` (fora do git). Backend: `cd apps/api && ./mvnw test`.
 
 ## 1. Critérios de pronto
 

@@ -57,10 +57,13 @@ function loadEnv() {
   const cur = existsSync(ENV_FILE) ? Object.fromEntries(readFileSync(ENV_FILE, 'utf8').split(/\r?\n/)
     .filter((l) => l && !l.startsWith('#') && l.includes('='))
     .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])) : {};
-  const pw = () => randomBytes(9).toString('base64url');
+  // Contrato §3.1 (2026-12-20): sem senha; PIN opcional de 4 dígitos. Ana com PIN, Bia sem (os dois casos remotos).
+  const pin = () => String(randomBytes(2).readUInt16BE(0) % 10000).padStart(4, '0');
   const env = { ...defaults, ...cur };
-  env.WS_PASS0 ??= pw();
-  env.WS_PASS1 ??= pw();
+  if (!/^\d{4}$/.test(env.WS_PIN0 ?? '')) env.WS_PIN0 = pin();
+  env.WS_PIN1 = '';
+  delete env.WS_PASS0; // senha saiu do contrato
+  delete env.WS_PASS1;
   delete env.WS_LIBRARY_ROOT; // v1: uma pasta só
   writeFileSync(ENV_FILE, ['# Gerado por scripts/qa-env.mjs. Só para o ambiente de QA local; não versionar.',
     ...Object.entries(env).map(([k, v]) => `${k}=${v}`), ''].join('\n'));
@@ -157,8 +160,8 @@ function apiVars(env, state) {
     WATERSONG_DATA_DIR: join(WORK, 'data'),
     WATERSONG_FAKE_SYSTEM: 'true',
     WATERSONG_SECURE_COOKIE: 'false',
-    WATERSONG_USERS_0_USERNAME: env.WS_USER0, WATERSONG_USERS_0_PASSWORD: env.WS_PASS0, WATERSONG_USERS_0_DISPLAY_NAME: env.WS_NAME0,
-    WATERSONG_USERS_1_USERNAME: env.WS_USER1, WATERSONG_USERS_1_PASSWORD: env.WS_PASS1, WATERSONG_USERS_1_DISPLAY_NAME: env.WS_NAME1,
+    WATERSONG_USERS_0_USERNAME: env.WS_USER0, WATERSONG_USERS_0_DISPLAY_NAME: env.WS_NAME0, WATERSONG_USERS_0_PIN: env.WS_PIN0,
+    WATERSONG_USERS_1_USERNAME: env.WS_USER1, WATERSONG_USERS_1_DISPLAY_NAME: env.WS_NAME1,
     ...(state.profile ? { SPRING_PROFILES_ACTIVE: state.profile } : {}),
   };
 }
@@ -285,8 +288,12 @@ async function startApi(env, state) {
 /** Cadastra as pastas de teste por POST /api/settings/roots (rota local, com sessão) e espera o scan. */
 async function registerRoots(env, which) {
   const base = `http://localhost:${PORTS.api}`;
-  const login = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: env.WS_USER0, password: env.WS_PASS0 }) });
-  if (login.status !== 200) { log(`AVISO: login do seed falhou (${login.status}); pastas não cadastradas`); return; }
+  // Entra pelo seletor, no próprio PC (sem PIN).
+  const profiles = await (await fetch(`${base}/api/auth/profiles`)).json().catch(() => []);
+  const ana = Array.isArray(profiles) ? profiles.find((p) => p.username === env.WS_USER0) : null;
+  if (!ana) { log(`AVISO: perfil ${env.WS_USER0} não apareceu em /api/auth/profiles; pastas não cadastradas`); return; }
+  const login = await fetch(`${base}/api/auth/select`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: ana.id }) });
+  if (login.status !== 200) { log(`AVISO: select do seed falhou (${login.status}); pastas não cadastradas`); return; }
   const cookie = login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
   const h = { Cookie: cookie, 'Content-Type': 'application/json' };
   const existing = await fetch(`${base}/api/settings/roots`, { headers: h });

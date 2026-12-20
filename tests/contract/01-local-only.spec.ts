@@ -7,13 +7,16 @@
 // detail "Disponível só no próprio computador". O guarda roda ANTES da autenticação (403, não 401).
 // O Host é trocado com node:http (raw), porque o APIRequestContext não deixa.
 import { expect, test } from '@playwright/test';
-import { cookieOf, loginAs, raw, UUID } from '../support/api';
+import { cookieOf, loginAs, profileId, raw, UUID } from '../support/api';
 import { env } from '../support/env';
 
 const port = new URL(env.apiUrl).port;
 const DETAIL = 'Disponível só no próprio computador';
 
-/** Rotas só locais: [método, caminho, corpo]. Cobrem /api/settings/**, /api/setup/**, profiles e select. */
+/**
+ * Rotas só locais: [método, caminho, corpo]. Cobrem /api/settings/** e /api/setup/**.
+ * Desde 2026-12-20, /api/auth/profiles e /api/auth/select são abertos também no remoto (PIN): 02-profiles.
+ */
 const LOCAL_ONLY: [string, string, unknown?][] = [
   ['GET', '/api/settings/roots'],
   ['POST', '/api/settings/roots', { path: 'C:\\nao-existe', label: 'x' }],
@@ -26,8 +29,7 @@ const LOCAL_ONLY: [string, string, unknown?][] = [
   ['GET', '/api/settings/rota-que-nao-existe'],
   ['GET', '/api/setup/state'],
   ['POST', '/api/setup', {}],
-  ['GET', '/api/auth/profiles'],
-  ['POST', '/api/auth/select', { userId: '01940f3a-7c2e-7b4d-9a51-2f6c0e8d1a22' }],
+  ['PUT', '/api/settings/profiles/01940f3a-7c2e-7b4d-9a51-2f6c0e8d1a22/pin', { pin: '1234' }],
 ];
 
 /** Cabeçalhos que tornam a requisição "remota". */
@@ -73,7 +75,7 @@ test.describe('sem sessão: o guarda vem antes da autenticação (403, não 401)
   }
 });
 
-test.describe('com sessão de senha (celular logado): continua 403', () => {
+test.describe('com sessão remota (celular logado com PIN): continua 403', () => {
   for (const [method, path, body] of LOCAL_ONLY) {
     test(`${method} ${path} + Tailscale-User-Login (logado) → 403`, async () => {
       const cookie = await cookieOf(await loginAs(0));
@@ -118,10 +120,12 @@ test.describe('local: passa pelo guarda', () => {
 });
 
 test.describe('rotas comuns pelo Tailscale funcionam (o celular usa o app)', () => {
-  test('login por senha, /api/me com localAccess false, catálogo e stream', async () => {
+  test('seletor com PIN, /api/me com localAccess false, catálogo e stream', async () => {
     const h = { 'Tailscale-User-Login': 'francisco@example.com', 'X-Forwarded-For': '100.101.102.103', 'X-Forwarded-Proto': 'https' };
     const u = env.users[0];
-    const login = await raw('POST', '/api/auth/login', h, { username: u.username, password: u.password });
+    const profiles = await raw('GET', '/api/auth/profiles', h);
+    expect(profiles.status, `seletor aberto no remoto → ${profiles.body}`).toBe(200);
+    const login = await raw('POST', '/api/auth/select', h, { userId: await profileId(0), pin: u.pin });
     expect(login.status, login.body).toBe(200);
     expect(login.json()).toEqual({ id: expect.stringMatching(UUID), username: u.username, displayName: u.displayName, localAccess: false });
     const cookie = String(login.headers['set-cookie']?.find((c) => c.startsWith('SESSION='))?.split(';')[0]);

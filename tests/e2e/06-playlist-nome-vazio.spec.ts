@@ -3,7 +3,7 @@
 // "Digite um nome para a playlist" (role=alert, aria-invalid).
 import { expect, test, type APIRequestContext, type Locator } from '@playwright/test';
 import { ensureScanned, loginAs, trackByTitle } from '../support/api';
-import { expectAccessibleControls, expectNoHorizontalScroll, isMobile, loginUi } from './helpers';
+import { expectAccessibleControls, expectNoHorizontalScroll, isMobile, selectProfileUi } from './helpers';
 
 type Pl = { id: number; name: string; trackCount: number };
 const AVISO = 'Digite um nome para a playlist';
@@ -38,7 +38,7 @@ test('Biblioteca: nome vazio avisa; com nome, aparece na hora na lista e na late
   await cleanup(api);
   const name = `BUG009 Biblioteca ${info.project.name}`;
 
-  await loginUi(page, who);
+  await selectProfileUi(page, who);
   await page.getByRole('navigation', { name: 'Principal' }).filter({ visible: true }).getByRole('link', { name: 'Biblioteca' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Biblioteca' })).toBeVisible();
   const main = page.getByRole('main');
@@ -74,7 +74,7 @@ test('Diálogo do "+": nome vazio avisa; com nome, cria e adiciona a faixa', asy
   const correnteza = await trackByTitle(api, 'Correnteza', { format: 'mp3' });
   const name = `BUG009 Dialogo ${info.project.name}`;
 
-  await loginUi(page, who);
+  await selectProfileUi(page, who);
   await page.goto(`/album/${correnteza.album.id}`);
   await page.getByRole('button', { name: 'Adicionar Correnteza a uma playlist' }).click();
   const dialog = page.getByRole('dialog', { name: 'Adicionar à playlist' });

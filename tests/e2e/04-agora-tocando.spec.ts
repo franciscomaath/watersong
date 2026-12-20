@@ -2,7 +2,7 @@
 // os controles da camada funcionam, a Fila abre por cima e toca, e tudo volta ao fechar.
 import { expect, test, type Page } from '@playwright/test';
 import { loginAs, trackByTitle, type Track } from '../support/api';
-import { audioState, expectAccessibleControls, expectNoHorizontalScroll, isMobile, loginUi, trackAudio } from './helpers';
+import { audioState, expectAccessibleControls, expectNoHorizontalScroll, isMobile, selectProfileUi, trackAudio } from './helpers';
 
 const playing = (page: Page, id: number) => expect.poll(async () => {
   const a = await audioState(page);
@@ -21,7 +21,7 @@ test('Agora tocando: fundo inert, controles, Fila e volta', async ({ page }, inf
   await trackAudio(page);
   // a camada do Agora tocando: primeiro ancestral fixo do título
   const np = page.getByRole('heading', { level: 1 }).locator('xpath=ancestor::*[contains(@class,"fixed")][1]');
-  await loginUi(page, index);
+  await selectProfileUi(page, index);
 
   await test.step('álbum: alvos ≥ 44px (link do artista na frase fica de fora)', async () => {
     await page.goto(`/album/${ondas.album.id}`);

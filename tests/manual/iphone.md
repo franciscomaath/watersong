@@ -13,7 +13,7 @@ Quando: depois da tarefa 9 (PWA + Media Session). A parte A já pode ser feita c
 Para cada passo marque ✅ ou ❌. Se der ❌: grave a tela (Central de Controle → Gravar Tela), anote a hora e siga em frente.
 
 ## A. No Safari (sem instalar)
-1. [ ] Abrir o endereço do Watersong, entrar com seu usuário. A tela de login e o Início aparecem sem rolagem para os lados.
+1. [ ] Abrir o endereço do Watersong e tocar no seu perfil em "Quem está ouvindo?" (digite o PIN se o perfil tiver um). O seletor, o campo de PIN e o Início aparecem sem rolagem para os lados.
 2. [ ] Tocar uma faixa. O som sai pelo alto-falante (e pelo fone, se conectado).
 3. [ ] Arrastar a barra de progresso para o meio: a música pula sem travar.
 4. [ ] Bloquear a tela (botão lateral). **A música continua** por 1 minuto inteiro.
@@ -22,7 +22,7 @@ Para cada passo marque ✅ ou ❌. Se der ❌: grave a tela (Central de Controle
 ## B. Instalar como app (PWA)
 6. [ ] Safari → Compartilhar → **Adicionar à Tela de Início**. Nome sugerido: "Watersong", ícone com a logo (não um print da página).
 7. [ ] Abrir pelo ícone novo: abre em tela cheia, **sem a barra do Safari**. A barra de status e o rodapé não cobrem botões (área segura).
-8. [ ] Continua logado (não pediu senha de novo). Se pediu, entrar e anotar.
+8. [ ] Continua logado (não pediu o perfil nem o PIN de novo). Se pediu, entrar e anotar.
 
 ## C. Tela bloqueada com o app instalado (o critério principal)
 9. [ ] Tocar um álbum a partir da 1ª faixa.

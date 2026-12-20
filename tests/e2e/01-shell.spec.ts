@@ -2,28 +2,34 @@
 // Roda nos projetos e2e-desktop (1366px) e e2e-mobile (390px).
 import { expect, test } from '@playwright/test';
 import { env } from '../support/env';
-import { expectAccessibleControls, expectNoHorizontalScroll, homeLink, isMobile, loginUi, selectProfileUi } from './helpers';
+import { expectAccessibleControls, expectNoHorizontalScroll, homeLink, isMobile, pinField, selectProfileUi } from './helpers';
 
-test('v2 no PC: "Quem está ouvindo?" lista os 2 perfis e entra sem senha', async ({ page }) => {
+// Contrato §3.1 (2026-12-20): sem senha. Seletor local e remoto; PIN opcional de 4 dígitos pedido só no remoto.
+// Ana (users[0]) tem PIN, Bia (users[1]) não.
+const TAILSCALE = { 'Tailscale-User-Login': 'qa@exemplo.test' };
+
+test('v2 no PC: "Quem está ouvindo?" lista os 2 perfis; nem o perfil com PIN pede PIN', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Quem está ouvindo?' })).toBeVisible();
   for (const u of env.users) await expect(page.getByRole('button', { name: u.displayName })).toBeVisible();
-  await expect(page.getByLabel('Senha')).toHaveCount(0);
+  await expect(page.getByLabel(/senha/i)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /usuário e senha/i })).toHaveCount(0);
   await expectNoHorizontalScroll(page, 'seletor de perfil');
-  await selectProfileUi(page, 1);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(env.users[1].displayName);
+  await page.getByRole('button', { name: env.users[0].displayName }).click(); // Ana tem PIN
+  await expect(homeLink(page)).toBeVisible();
+  await expect(pinField(page)).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(env.users[0].displayName);
   await expect(page.getByRole('link', { name: 'Configurações' }).first()).toBeVisible();
 });
 
-test('v2 pelo Tailscale (critério 5, parte web): só senha, sem seletor e sem Configurações', async ({ browser }, info) => {
-  const ctx = await browser.newContext({ ...info.project.use, extraHTTPHeaders: { 'Tailscale-User-Login': 'qa@exemplo.test' } });
+test('v2 pelo Tailscale (critério 5, parte web): seletor, perfil sem PIN entra direto, sem Configurações', async ({ browser }, info) => {
+  const ctx = await browser.newContext({ ...info.project.use, extraHTTPHeaders: TAILSCALE });
   const page = await ctx.newPage();
   await page.goto('/');
-  await expect(page.getByLabel('Usuário')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Quem está ouvindo?' })).toHaveCount(0);
-  await page.getByLabel('Usuário').fill(env.users[0].username);
-  await page.getByLabel('Senha').fill(env.users[0].password);
-  await page.getByRole('button', { name: 'Entrar' }).click();
+  await expect(page.getByRole('heading', { name: 'Quem está ouvindo?' })).toBeVisible();
+  for (const u of env.users) await expect(page.getByRole('button', { name: u.displayName })).toBeVisible();
+  await expect(page.getByLabel(/senha/i)).toHaveCount(0);
+  await page.getByRole('button', { name: env.users[1].displayName }).click(); // Bia: sem PIN
   await expect(homeLink(page)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Configurações' })).toHaveCount(0);
   await page.goto('/settings'); // a tela manda de volta para o início
@@ -33,19 +39,28 @@ test('v2 pelo Tailscale (critério 5, parte web): só senha, sem seletor e sem C
   await ctx.close();
 });
 
-test('login errado mostra erro e não entra', async ({ page }) => {
+test('pelo Tailscale, perfil com PIN: PIN errado mostra erro e não entra; o certo entra', async ({ browser }, info) => {
+  const ctx = await browser.newContext({ ...info.project.use, extraHTTPHeaders: TAILSCALE });
+  const page = await ctx.newPage();
+  const ana = env.users[0];
   await page.goto('/');
-  await page.getByRole('button', { name: 'Entrar com usuário e senha' }).click();
-  await page.getByLabel('Usuário').fill(env.users[0].username);
-  await page.getByLabel('Senha').fill('senha-errada-de-proposito');
+  await page.getByRole('button', { name: ana.displayName }).click();
+  await expect(pinField(page)).toBeVisible();
+  await expect(homeLink(page)).toHaveCount(0);
+  await expectNoHorizontalScroll(page, 'PIN');
+  await pinField(page).fill(ana.pin === '0000' ? '1111' : '0000');
   await page.getByRole('button', { name: 'Entrar' }).click();
-  await expect(page.getByRole('alert')).toContainText('Usuário ou senha incorretos');
+  await expect(page.getByRole('alert')).toContainText('PIN incorreto');
   await expect(page.getByRole('navigation', { name: 'Principal' })).toHaveCount(0);
-  await expectNoHorizontalScroll(page, 'login');
+  await pinField(page).fill(ana.pin!); // acerto zera a contagem do bloqueio
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await expect(homeLink(page)).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(ana.displayName);
+  await ctx.close();
 });
 
 test('login → layout do tamanho de tela certo', async ({ page }) => {
-  await loginUi(page, 0);
+  await selectProfileUi(page, 0);
   await expect(page.getByRole('heading', { level: 1 })).toContainText(env.users[0].displayName);
   const nav = page.getByRole('navigation', { name: 'Principal' });
   await expect(nav).toHaveCount(1); // só a navegação visível do tamanho atual
@@ -68,7 +83,7 @@ test('login → layout do tamanho de tela certo', async ({ page }) => {
 });
 
 test('navegar pelas abas sem rolagem lateral', async ({ page }) => {
-  await loginUi(page, 0);
+  await selectProfileUi(page, 0);
   await expectNoHorizontalScroll(page, 'início');
   await expectAccessibleControls(page, 'início');
   const nav = page.getByRole('navigation', { name: 'Principal' });
@@ -90,7 +105,7 @@ test('navegar pelas abas sem rolagem lateral', async ({ page }) => {
 });
 
 test('tema claro: troca na hora e continua depois de recarregar', async ({ page }) => {
-  await loginUi(page, 0);
+  await selectProfileUi(page, 0);
   const html = page.locator('html');
   // começa sempre do escuro (padrão do protótipo)
   await expect(html).not.toHaveAttribute('data-theme', 'light');
@@ -111,7 +126,7 @@ test('tema claro: troca na hora e continua depois de recarregar', async ({ page 
 });
 
 test('sair volta para o seletor de perfil e a sessão acaba', async ({ page }) => {
-  await loginUi(page, 0);
+  await selectProfileUi(page, 0);
   await page.getByRole('button', { name: 'Sair' }).click();
   await expect(page.getByRole('heading', { name: 'Quem está ouvindo?' })).toBeVisible();
   await page.reload();

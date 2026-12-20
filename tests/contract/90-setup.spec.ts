@@ -16,8 +16,9 @@ const HD = join(TESTS_DIR, 'fixtures', 'library-hd');
 const good = {
   roots: [{ path: PC, label: 'PC' }, { path: HD, label: null }],
   profiles: [
-    { username: 'francisco.qa', displayName: 'Francisco QA', password: 'senha123' },
-    { username: 'pai_qa', displayName: 'Pai QA', password: 'senha456' },
+    // §3.8 (2026-12-20): pin opcional, null/ausente = sem PIN; senão exatamente 4 dígitos.
+    { username: 'francisco.qa', displayName: 'Francisco QA', pin: '1234' as string | null },
+    { username: 'pai_qa', displayName: 'Pai QA', pin: null as string | null },
   ],
 };
 
@@ -59,15 +60,18 @@ for (const [label, data, key] of [
   ['pasta relativa', { ...good, roots: [{ path: 'musicas', label: null }] }, 'roots[0].path'],
   ['pasta dentro da outra', { ...good, roots: [{ path: PC, label: null }, { path: join(PC, 'João Teste'), label: null }] }, 'roots[1].path'],
   ['sem perfis', { ...good, profiles: [] }, 'profiles'],
-  ['3 perfis', { ...good, profiles: [...good.profiles, { username: 'tres_qa', displayName: 'Três', password: 'senha789' }] }, 'profiles'],
+  ['3 perfis', { ...good, profiles: [...good.profiles, { username: 'tres_qa', displayName: 'Três', pin: null }] }, 'profiles'],
   ['username com maiúscula', { ...good, profiles: [{ ...good.profiles[0], username: 'Francisco' }] }, 'profiles[0].username'],
   ['username curto', { ...good, profiles: [{ ...good.profiles[0], username: 'ab' }] }, 'profiles[0].username'],
   ['username longo (33)', { ...good, profiles: [{ ...good.profiles[0], username: 'a'.repeat(33) }] }, 'profiles[0].username'],
   ['username com espaço', { ...good, profiles: [{ ...good.profiles[0], username: 'fran cisco' }] }, 'profiles[0].username'],
   ['username com acento', { ...good, profiles: [{ ...good.profiles[0], username: 'joão' }] }, 'profiles[0].username'],
   ['usernames repetidos', { ...good, profiles: [good.profiles[0], { ...good.profiles[1], username: good.profiles[0].username }] }, 'profiles[1].username'],
-  ['senha com 5', { ...good, profiles: [{ ...good.profiles[0], password: '12345' }] }, 'profiles[0].password'],
-  ['segundo perfil sem senha', { ...good, profiles: [good.profiles[0], { ...good.profiles[1], password: '' }] }, 'profiles[1].password'],
+  ['PIN com 3 dígitos', { ...good, profiles: [{ ...good.profiles[0], pin: '123' }] }, 'profiles[0].pin'],
+  ['PIN com 5 dígitos', { ...good, profiles: [{ ...good.profiles[0], pin: '12345' }] }, 'profiles[0].pin'],
+  ['PIN com letra', { ...good, profiles: [good.profiles[0], { ...good.profiles[1], pin: '12a4' }] }, 'profiles[1].pin'],
+  ['PIN vazio', { ...good, profiles: [{ ...good.profiles[0], pin: '' }] }, 'profiles[0].pin'],
+  ['PIN número', { ...good, profiles: [{ ...good.profiles[0], pin: 1234 }] }, 'profiles[0].pin'],
 ] as const) {
   test(`POST /api/setup ${label} → 400 com errors["${key}"]; nada é criado`, async () => {
     const res = await ctx.post('/api/setup', { data });
@@ -81,7 +85,8 @@ for (const [label, data, key] of [
 
 test('limites válidos do username: 3 e 32 caracteres, com . _ -', async () => {
   // validação só: o corpo tem outro erro (sem pastas) para não concluir o setup
-  const res = await ctx.post('/api/setup', { data: { roots: [], profiles: [{ username: 'a.b', displayName: 'A', password: 'senha1' }, { username: `${'a'.repeat(30)}_-`, displayName: 'B', password: 'senha2' }] } });
+  // também valida: pin ausente e pin "0000" são aceitos
+  const res = await ctx.post('/api/setup', { data: { roots: [], profiles: [{ username: 'a.b', displayName: 'A' }, { username: `${'a'.repeat(30)}_-`, displayName: 'B', pin: '0000' }] } });
   const body = await res.json();
   expect(Object.keys(body.errors ?? {}).filter((k) => k.startsWith('profiles')), JSON.stringify(body.errors)).toEqual([]);
 });
@@ -111,13 +116,21 @@ test('depois: completed true; segundo POST /api/setup → 409; seletor com os 2 
   expect((await ctx.post('/api/setup', { data: good })).status()).toBe(409);
   const anonCtx = await request.newContext({ baseURL: inst.url });
   expect((await anonCtx.get('/api/setup/state')).status(), 'setup/state continua aberto (local)').toBe(200);
-  const profiles = await (await anonCtx.get('/api/auth/profiles')).json();
-  expect(profiles.map((p: { username: string }) => p.username)).toEqual(['francisco.qa', 'pai_qa']);
+  const profiles: { id: string; username: string; hasPin: boolean }[] = await (await anonCtx.get('/api/auth/profiles')).json();
+  expect(profiles.map((p) => [p.username, p.hasPin])).toEqual([['francisco.qa', true], ['pai_qa', false]]);
   // pick sem sessão depois do setup → 401
   expect((await anonCtx.post('/api/settings/roots/pick')).status()).toBe(401);
-  // a senha do perfil vale para o login remoto
-  const login = await anonCtx.post('/api/auth/login', { data: { username: 'pai_qa', password: 'senha456' }, headers: { 'Tailscale-User-Login': 'x' } });
-  expect(login.status()).toBe(200);
-  expect((await login.json()).localAccess).toBe(false);
+  // o PIN do assistente vale no remoto; o perfil sem PIN entra direto
+  const remote = { 'Tailscale-User-Login': 'x@example.com' };
+  const [fran, pai] = profiles;
+  expect((await anonCtx.post('/api/auth/select', { data: { userId: fran.id }, headers: remote })).status(), 'remoto sem PIN').toBe(401);
+  expect((await anonCtx.post('/api/auth/select', { data: { userId: fran.id, pin: '9999' }, headers: remote })).status(), 'remoto PIN errado').toBe(401);
+  const ok = await anonCtx.post('/api/auth/select', { data: { userId: fran.id, pin: '1234' }, headers: remote });
+  expect(ok.status(), await ok.text()).toBe(200);
+  expect((await ok.json()).localAccess).toBe(false);
+  const paiRemote = await anonCtx.post('/api/auth/select', { data: { userId: pai.id }, headers: remote });
+  expect(paiRemote.status(), await paiRemote.text()).toBe(200);
+  // local: nunca pede PIN
+  expect((await anonCtx.post('/api/auth/select', { data: { userId: fran.id } })).status()).toBe(200);
   await anonCtx.dispose();
 });

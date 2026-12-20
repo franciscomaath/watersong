@@ -26,25 +26,26 @@ export async function audioState(page: Page) {
 
 export const homeLink = (page: Page) => page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Início' });
 
-/** v2, no próprio PC: entra tocando no perfil em "Quem está ouvindo?" (sem senha). */
-export async function selectProfileUi(page: Page, index: 0 | 1 = 0) {
-  await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Quem está ouvindo?' })).toBeVisible();
-  await page.getByRole('button', { name: env.users[index].displayName }).click();
-  await expect(homeLink(page)).toBeVisible();
-}
+/**
+ * Campo do PIN no seletor remoto. O contrato (§3.1) não fixa o texto da tela; o protótipo ainda não tem a tela.
+ * Suposição até o Dev Front entregar: um campo com rótulo que contém "PIN" e o botão "Entrar".
+ */
+export const pinField = (page: Page) => page.getByLabel(/PIN/i);
 
-/** Login com senha (o do celular). No PC, passa pelo link "Entrar com usuário e senha" do seletor. */
-export async function loginUi(page: Page, index: 0 | 1 = 0) {
+/**
+ * Entra tocando no perfil em "Quem está ouvindo?". No próprio PC nunca pede PIN (nem senha: o login por senha saiu).
+ * Pelo Tailscale (contexto com cabeçalho remoto), digita o PIN se o perfil tiver (env.users[i].pin).
+ */
+export async function selectProfileUi(page: Page, index: 0 | 1 = 0, opts: { remote?: boolean } = {}) {
   const u = env.users[index];
   await page.goto('/');
-  const viaSenha = page.getByRole('button', { name: 'Entrar com usuário e senha' });
-  await expect(page.getByLabel('Usuário').or(viaSenha)).toBeVisible();
-  if (await viaSenha.isVisible()) await viaSenha.click();
-  await page.getByLabel('Usuário').fill(u.username);
-  await page.getByLabel('Senha').fill(u.password);
-  await page.getByRole('button', { name: 'Entrar' }).click();
-  await expect(page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Início' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Quem está ouvindo?' })).toBeVisible();
+  await page.getByRole('button', { name: u.displayName }).click();
+  if (opts.remote && u.pin) {
+    await pinField(page).fill(u.pin);
+    await page.getByRole('button', { name: 'Entrar' }).click();
+  }
+  await expect(homeLink(page)).toBeVisible();
 }
 
 /** Nada pode gerar rolagem lateral (critério do protótipo e do celular). */

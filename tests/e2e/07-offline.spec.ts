@@ -5,7 +5,7 @@
 import { expect, test } from '@playwright/test';
 import { disconnect, ensureRoot, ensureScanned, loginAs, waitRootStatus } from '../support/api';
 import { sha1 } from '../support/env';
-import { expectNoHorizontalScroll, loginUi } from './helpers';
+import { expectNoHorizontalScroll, selectProfileUi } from './helpers';
 
 const AO_VIVO = sha1('simon & garfunkel|ponte sintetica ao vivo'); // só existe no HD
 const CORRENTEZA = sha1('joao teste|correnteza');
@@ -21,7 +21,7 @@ test('HD fora: favorito do HD fica "Não está neste aparelho"; o de duas pastas
   const reconnect = disconnect('hd');
   try {
     await waitRootStatus(api, 'hd', 'offline');
-    await loginUi(page, 0);
+    await selectProfileUi(page, 0);
     await page.goto('/favorites');
     await expect(page.getByRole('heading', { level: 1, name: 'Favoritos' })).toBeVisible();
 

@@ -2,11 +2,11 @@
 // Contrato §3.3, main 9ca9740: álbuns casam pelo artista do álbum; faixas pelo artista ou pelo título do álbum.
 import { expect, test } from '@playwright/test';
 import { ensureScanned, loginAs } from '../support/api';
-import { expectAccessibleControls, expectNoHorizontalScroll, isMobile, loginUi } from './helpers';
+import { expectAccessibleControls, expectNoHorizontalScroll, isMobile, selectProfileUi } from './helpers';
 
 test('buscar "joao teste": filtros Músicas e Álbuns mostram resultados', async ({ page }) => {
   await ensureScanned(await loginAs(0));
-  await loginUi(page, 0);
+  await selectProfileUi(page, 0);
   await page.getByRole('navigation', { name: 'Principal' }).filter({ visible: true }).getByRole('link', { name: 'Buscar' }).click();
   await page.getByRole('searchbox').fill('joao teste');
 
