@@ -210,7 +210,7 @@ Favoritos, playlists e plays passam a referenciar `track_key`, não o id local d
 ## Decisões tomadas (Francisco, 2026-12-16)
 - **WiX:** cópia portátil do WiX 3.14 em `workspace\.tools\wix314` (o jpackage do JDK 21 exige o WiX 3). Entra no `PATH` só durante o `scripts\build-installer.ps1`.
 - **Domínio do hub:** subdomínio gratuito do **DuckDNS** (HTTPS pelo Caddy).
-- **Login no próprio PC:** **seletor de perfil sem senha** em acesso local (`/api/auth/profiles`, `/api/auth/select`, só locais). A senha continua valendo no acesso remoto (Tailscale).
+- **Login:** **seletor de perfil sem senha** (`/api/auth/profiles`, `/api/auth/select`). Cada perfil tem um **PIN opcional de 4 dígitos**, pedido só no acesso remoto (Tailscale); sem PIN, entra direto. *(Atualizado em 2026-12-20; substitui a senha.)*
 - **Dados do MVP:** **importar** favoritos, playlists e plays, uma vez. O Francisco roda `scripts\export-mvp.ps1` (gera um JSON a partir do Postgres do MVP) e importa em Configurações (`POST /api/settings/import/mvp`).
 
 ## Dúvidas em aberto

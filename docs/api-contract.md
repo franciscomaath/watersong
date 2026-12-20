@@ -9,7 +9,7 @@ Endpoints fora do `SPEC.md` não entram. O contrato do MVP está no histórico d
 - Novas rotas: Configurações (`/api/settings/**`), primeira execução (`/api/setup/**`) e sincronização (`/api/sync/**`).
 - `/api/settings/**` e `/api/setup/**` são **só locais** (403 pelo Tailscale).
 - `TrackDto` ganha `trackKey`. Favoritos, playlists e plays passam a ser **por `trackKey`** e trazem uma cópia de título/artista; item sem arquivo neste aparelho vem com `available: false` e `track: null`.
-- No próprio PC, login por **seletor de perfil** sem senha (`/api/auth/profiles`, `/api/auth/select`, só locais); senha só no acesso remoto.
+- Login por **seletor de perfil** (`/api/auth/profiles`, `/api/auth/select`) no PC e no celular. Sem senha: cada perfil tem um **PIN opcional de 4 dígitos**, pedido só no acesso remoto (decisão de 2026-12-20, §3.1).
 - Importação única dos dados do MVP: `POST /api/settings/import/mvp`.
 - IDs de usuário, playlist, item de playlist e play viram **UUID (string)**. IDs do catálogo (faixa, álbum, artista, pasta) continuam `number`.
 - Favoritos usam `trackKey` na URL. Itens de playlist são removidos e movidos pelo `itemId`; `position` virou texto (índice fracionário).
@@ -22,7 +22,7 @@ Endpoints fora do `SPEC.md` não entram. O contrato do MVP está no histórico d
 | Rede | O app escuta **só em `127.0.0.1`**, porta `8090` por padrão (configurável). O celular chega via `tailscale serve`. |
 | Formato | JSON UTF-8, `camelCase`. Datas em ISO-8601 UTC (`2026-12-15T21:40:00Z`). Durações em **ms** (`durationMs`, `playedMs`). |
 | Autenticação | Sessão Spring Security em cookie `httpOnly`, `SameSite=Lax`, `Secure` quando atrás de HTTPS. Sessão de **30 dias**, persistida no **SQLite** (Spring Session JDBC, tabelas via Flyway). |
-| Rotas abertas | `POST /api/auth/login`; **só localmente** `GET /api/auth/profiles` e `POST /api/auth/select` (seletor de perfil, §3.1); e, **só enquanto a primeira execução não terminou** e **só localmente**, `GET /api/setup/state`, `POST /api/setup` e `POST /api/settings/roots/pick`. `GET /api/setup/state` continua aberto (local) depois disso. Todo o resto de `/api/**` (inclusive stream e capas) exige sessão. |
+| Rotas abertas | `GET /api/auth/profiles` e `POST /api/auth/select` (seletor de perfil, §3.1, local e remoto); e, **só enquanto a primeira execução não terminou** e **só localmente**, `GET /api/setup/state`, `POST /api/setup` e `POST /api/settings/roots/pick`. `GET /api/setup/state` continua aberto (local) depois disso. Todo o resto de `/api/**` (inclusive stream e capas) exige sessão. |
 | Sem sessão | `401` com corpo de erro (nunca redirect 302). |
 | Rotas só locais | Ver §1.1. Fora das condições: `403`. |
 | CSRF | Desligado (uso pessoal, cookie `SameSite=Lax`, mutações só com `Content-Type: application/json`, exceto as sem corpo). |
@@ -31,7 +31,8 @@ Endpoints fora do `SPEC.md` não entram. O contrato do MVP está no histórico d
 | IDs | Catálogo (`track`, `album`, `artist`, `root`): `number`. Usuário, playlist, item de playlist, favorito e play: `string` (UUID v7, gerado no aparelho). |
 | `trackKey` | `string`, 40 caracteres hex minúsculos (SHA-1). Regra de cálculo no `SPEC.md` (Modelo de dados). |
 
-### 1.1 Rotas só locais (`/api/settings/**`, `/api/setup/**`, `/api/auth/profiles`, `/api/auth/select`)
+### 1.1 Rotas só locais (`/api/settings/**`, `/api/setup/**`)
+A mesma regra decide se um `POST /api/auth/select` é **local** (sem PIN) ou **remoto** (PIN, se o perfil tiver).
 Aceitas **somente** quando as duas condições valem:
 1. O cabeçalho `Host` é `localhost` ou `127.0.0.1` (com ou sem porta);
 2. a requisição **não** tem nenhum destes cabeçalhos: `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Forwarded-Port`, `X-Real-IP`, `Via`, `Forwarded`, nem qualquer cabeçalho que comece com `Tailscale-` (sem diferenciar maiúsculas).
@@ -53,6 +54,7 @@ O guarda roda **antes** da autenticação (um acesso remoto sem sessão recebe `
 | 403 | Rota só local acessada de fora (§1.1) |
 | 404 | Não existe, é de outro usuário, ou a faixa está numa pasta offline/removida |
 | 409 | Conflito de estado (ver cada rota) |
+| 429 | PIN errado demais (§3.1), com `Retry-After` em segundos |
 | 416 | Range inválido no stream |
 | 502 | Hub inacessível (só em `/api/sync/connect`) |
 
@@ -151,34 +153,34 @@ O guarda roda **antes** da autenticação (um acesso remoto sem sessão recebe `
 
 ### 3.1 Auth (`users`)
 
-#### `POST /api/auth/login`
-```json
-{ "username": "francisco", "password": "••••" }
-```
-`200` → `UserDto` + cookie. `401` usuário ou senha errados (mesma mensagem). `400` campo vazio.
-Usado no **acesso remoto** (celular via Tailscale). Também funciona localmente.
-
-**Decisão do Francisco (2026-12-16): no próprio PC, seletor de perfil sem senha.** A senha continua existindo e vale para o acesso remoto.
+**Decisão do Francisco (2026-12-20): sem senha. Cada perfil tem um PIN opcional de 4 dígitos.**
+- No próprio PC (local, §1.1): seletor de perfil, **nunca** pede PIN.
+- No celular (remoto, Tailscale): o mesmo seletor; pede o PIN só se o perfil tiver um. Perfil sem PIN entra direto (qualquer aparelho da sua rede Tailscale).
+- `POST /api/auth/login` (usuário + senha) **saiu**. A senha do **hub** (§3.9, `/api/sync/connect`) não muda: é outra conta, no servidor.
 
 #### `GET /api/auth/profiles`
-Só local (§1.1), sem sessão. `200` →
+Sem sessão, local e remoto. `200` →
 ```json
-[ { "id": "01940f3a-…", "username": "francisco", "displayName": "Francisco" } ]
+[ { "id": "01940f3a-…", "username": "francisco", "displayName": "Francisco", "hasPin": true } ]
 ```
-Ordem de criação. O front, ao abrir: `GET /api/setup/state` → `200` e `completed: true` → tela "Quem está ouvindo?" com estes perfis; `403` → formulário de senha.
+Ordem de criação.
+O front, ao abrir: `GET /api/setup/state` → `200` e `completed: true` → seletor "Quem está ouvindo?" (local, sem PIN); `403` → é remoto → o mesmo seletor, pedindo PIN nos perfis com `hasPin`.
 
 #### `POST /api/auth/select`
-Só local (§1.1), sem sessão.
+Sem sessão.
 ```json
-{ "userId": "01940f3a-…" }
+{ "userId": "01940f3a-…", "pin": "1234" }
 ```
-`200` → `UserDto` + cookie (mesma sessão de 30 dias). `404` perfil inexistente. `400` corpo inválido.
-"Trocar de perfil" no PC = `POST /api/auth/logout` e volta ao seletor.
+- `pin`: ignorado no acesso local; no remoto, obrigatório se o perfil tem PIN (exatamente 4 dígitos `0-9`).
+- `200` → `UserDto` + cookie (mesma sessão de 30 dias). `404` perfil inexistente. `400` corpo inválido.
+- `401` PIN ausente ou errado (`"detail": "PIN incorreto"`).
+- `429` depois de **5 PINs errados seguidos** no mesmo perfil: bloqueia o remoto desse perfil por **5 minutos** (`Retry-After`). Acerto zera a contagem. O local nunca é bloqueado.
+"Trocar de perfil" = `POST /api/auth/logout` e volta ao seletor.
 
 #### `POST /api/auth/logout` · `GET /api/me`
 Iguais ao MVP (`GET /api/me` agora devolve `localAccess`).
 
-**Perfis**: criados na primeira execução (§3.8). Para dev e testes, as variáveis `WATERSONG_USERS_{0,1}_USERNAME/_PASSWORD/_DISPLAY_NAME` continuam aceitas como seed (upsert por `username`); se houver seed, a primeira execução já conta como concluída.
+**Perfis**: criados na primeira execução (§3.8). Para dev e testes, as variáveis `WATERSONG_USERS_{0,1}_USERNAME/_DISPLAY_NAME` e `_PIN` (opcional, 4 dígitos) continuam aceitas como seed (upsert por `username`); se houver seed, a primeira execução já conta como concluída.
 
 ### 3.2 Biblioteca (`library`)
 
@@ -321,6 +323,14 @@ Abre o **seletor de pasta nativo do Windows** no PC e espera a escolha.
 - `port`: 1024–65535; vale depois de reiniciar o app (`restartRequired: true`). `400` fora da faixa.
 - `200` → objeto completo.
 
+#### `PUT /api/settings/profiles/{id}/pin`
+```json
+{ "pin": "4321" }
+```
+- Define, troca ou tira (`"pin": null`) o PIN de um perfil. Qualquer perfil logado no PC pode mudar o de qualquer perfil (uso familiar, acesso já é local).
+- `204`. `400` PIN que não seja 4 dígitos. `404` perfil inexistente. Zera o bloqueio de PIN desse perfil.
+- Nas Configurações, seção "Perfis": cada perfil com "Definir PIN" / "Trocar PIN" / "Tirar PIN".
+
 #### `POST /api/settings/import/mvp`
 Importa, **uma vez**, favoritos, playlists e histórico exportados do MVP (Postgres) por `scripts/export-mvp.ps1`, que o Francisco roda. O front oferece um botão "Importar dados do MVP" em Configurações e envia o conteúdo do arquivo como corpo.
 ```json
@@ -355,12 +365,13 @@ Sem sessão; só enquanto `completed: false` (senão `409`).
 {
   "roots": [ { "path": "D:\\Musicas", "label": null } ],
   "profiles": [
-    { "username": "francisco", "displayName": "Francisco", "password": "••••" },
-    { "username": "pai", "displayName": "Pai", "password": "••••" }
+    { "username": "francisco", "displayName": "Francisco", "pin": "1234" },
+    { "username": "pai", "displayName": "Pai", "pin": null }
   ]
 }
 ```
-- `roots`: 1 ou mais, mesmas validações de `POST /api/settings/roots`. `profiles`: 1 ou 2, `username` único (`[a-z0-9._-]{3,32}`), senha ≥ 6 caracteres.
+- `roots`: 1 ou mais, mesmas validações de `POST /api/settings/roots`. `profiles`: 1 ou 2, `username` único (`[a-z0-9._-]{3,32}`), `pin` opcional (`null`/ausente = sem PIN; senão exatamente 4 dígitos).
+- No assistente, o PIN é um campo opcional de 4 dígitos com o texto "Pedido só quando você abrir pelo celular. Deixe vazio para entrar sem PIN."
 - Em uma transação: cria pastas e perfis, marca `completed`, **inicia a sessão do primeiro perfil** (cookie) e dispara o scan.
 - `202` → `{ "user": UserDto, "scan": ScanStatusDto }`. O assistente mostra o progresso com `GET /api/library/scan/status`.
 - `400` com `errors` por campo (ex.: `"roots[0].path"`, `"profiles[1].username"`).
@@ -442,7 +453,7 @@ Regra de conflito (igual no app e no hub): vence o `updatedAt` maior; empate →
 |---|---|---|
 | `WATERSONG_DATA_DIR` | instalado: `%LOCALAPPDATA%\Watersong`; dev: `./.data` | Banco SQLite (`watersong.db`, WAL), `covers/`, `logs/`, config. Em dev e testes, **sempre** dentro do worktree (bloco do `CLAUDE.md`). |
 | `WATERSONG_PORT` | `8090` | Porta (o valor salvo em Configurações tem prioridade). Endereço fixo `127.0.0.1`. |
-| `WATERSONG_USERS_{0,1}_USERNAME` / `_PASSWORD` / `_DISPLAY_NAME` | — | Seed opcional de perfis (dev/testes). |
+| `WATERSONG_USERS_{0,1}_USERNAME` / `_DISPLAY_NAME` / `_PIN` | — | Seed opcional de perfis (dev/testes). `_PIN` opcional, 4 dígitos. |
 | `WATERSONG_SECURE_COOKIE` | `false` | `true` atrás de HTTPS (Tailscale) |
 | `WATERSONG_FAKE_SYSTEM` | `true` fora do app instalado | Usa implementações falsas para registro (`autostart`), seletor nativo e bandeja. |
 

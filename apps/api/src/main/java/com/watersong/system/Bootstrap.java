@@ -55,6 +55,32 @@ public final class Bootstrap {
         return port >= 1024 && port <= 65535;
     }
 
+    /**
+     * Já há outra instância. Se for a mesma compilação, devolve vazio (só abra a janela dela). Se for outra
+     * (atualização) pede que ela saia e espera a trava; devolve a instância nova se conseguiu assumir.
+     */
+    public static Optional<SingleInstance> takeOverIfOutdated(Path dataDir, String myIdentity, long waitMillis)
+            throws IOException {
+        if (SingleInstance.runningIdentity(dataDir).filter(myIdentity::equals).isPresent()) {
+            return Optional.empty();
+        }
+        SingleInstance.requestShutdown(dataDir);
+        long deadline = System.currentTimeMillis() + waitMillis;
+        while (System.currentTimeMillis() < deadline) {
+            Optional<SingleInstance> got = SingleInstance.acquire(dataDir);
+            if (got.isPresent()) {
+                return got;
+            }
+            try {
+                Thread.sleep(250);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        return Optional.empty();
+    }
+
     public static void openExisting(Path dataDir, AppWindow window) {
         SingleInstance.runningPort(dataDir).ifPresent(port -> window.open("http://127.0.0.1:" + port + "/"));
     }

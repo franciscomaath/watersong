@@ -12,6 +12,8 @@ if (-not $here.StartsWith($W, [System.StringComparison]::OrdinalIgnoreCase)) {
 }
 
 $env:MAVEN_OPTS = "-Dmaven.repo.local=$W\.cache\m2"
+# O mvnw baixa o próprio Maven em MAVEN_USER_HOME\wrapper (padrão ~\.m2, fora do workspace).
+$env:MAVEN_USER_HOME = "$W\.cache\m2home"
 $env:npm_config_cache = "$W\.cache\npm"
 $env:PLAYWRIGHT_BROWSERS_PATH = "$W\.cache\ms-playwright"
 $env:TEMP = "$W\.cache\tmp"; $env:TMP = "$W\.cache\tmp"
