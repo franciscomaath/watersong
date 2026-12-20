@@ -55,6 +55,8 @@ export const httpDataSource: DataSource = {
   movePlaylistItem: (id, itemId, place) => api.patch(`/playlists/${enc(id)}/items/${enc(itemId)}`, place),
   removePlaylistItem: (id, itemId) => api.delete(`/playlists/${enc(id)}/items/${enc(itemId)}`),
 
+  discoverHome: () => api.get('/discover/home'),
+  radioNext: (body) => api.post('/radio/next', body),
   syncStatus: () => api.get('/sync/status'),
 }
 

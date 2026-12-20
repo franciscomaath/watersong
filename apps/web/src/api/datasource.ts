@@ -1,4 +1,6 @@
 import type {
+  DiscoverHomeDto,
+  RadioRequest,
   AlbumDetailDto,
   AlbumSummaryDto,
   ArtistDetailDto,
@@ -88,5 +90,9 @@ export interface DataSource {
   removePlaylistItem(id: string, itemId: string): Promise<void>
 
   // Sincronização (etapa 1: sempre `disabled`)
+  /** Início vivo: destaque do dia, gêneros, décadas e "Redescubra". */
+  discoverHome(): Promise<DiscoverHomeDto>
+  /** Próximas faixas parecidas (tocagem infinita) ou, sem sementes, tudo no aleatório. */
+  radioNext(body: RadioRequest): Promise<TrackDto[]>
   syncStatus(): Promise<SyncStatusDto>
 }

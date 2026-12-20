@@ -100,6 +100,10 @@ export function clearSession() {
 
 export const recentPlaysKey = ['plays', 'recent'] as const
 
+export function useDiscoverHome() {
+  return useQuery({ queryKey: ['discover', 'home'], queryFn: () => dataSource.discoverHome(), staleTime: 5 * 60_000 })
+}
+
 export function useRecentPlays(limit = 20) {
   return useQuery({
     queryKey: [...recentPlaysKey, limit],
